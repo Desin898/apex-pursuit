@@ -808,10 +808,14 @@ export class Screens {
       });
       finishRow.appendChild(b);
     }
-    const rims = group('Rims', '');
-    RIM_COLOURS.forEach((c, i) => swatch(rims, `rim-${i}`, c, look.rim === c, 'Rim colour', () => (l.rim = c)));
-    const cal = group('Brake calipers', '');
-    CALIPER_COLOURS.forEach((c, i) => swatch(cal, `cal-${i}`, c, look.caliper === c, 'Caliper colour', () => (l.caliper = c)));
+    // 5D.2: the edition's own rim and caliper colours are choices too (they were not always in the
+    // palette, so nothing showed as selected)
+    const rims = group('Rims', l.rim === null ? 'Factory' : '');
+    if (e.rim !== undefined && !RIM_COLOURS.includes(e.rim)) swatch(rims, 'rim-factory', e.rim, l.rim === null, 'Factory rims', () => (l.rim = null));
+    RIM_COLOURS.forEach((c, i) => swatch(rims, `rim-${i}`, c, look.rim === c && !(l.rim === null && e.rim !== undefined && !RIM_COLOURS.includes(e.rim)), 'Rim colour', () => (l.rim = c)));
+    const cal = group('Brake calipers', l.caliper === null ? 'Factory' : '');
+    if (e.caliper !== undefined && !CALIPER_COLOURS.includes(e.caliper)) swatch(cal, 'cal-factory', e.caliper, l.caliper === null, 'Factory calipers', () => (l.caliper = null));
+    CALIPER_COLOURS.forEach((c, i) => swatch(cal, `cal-${i}`, c, look.caliper === c && !(l.caliper === null && e.caliper !== undefined && !CALIPER_COLOURS.includes(e.caliper)), 'Caliper colour', () => (l.caliper = c)));
     const glow = group('Underglow', look.underglow ? '' : 'Off');
     UNDERGLOW_COLOURS.forEach((c, i) => swatch(glow, `glow-${i}`, c === 0 ? null : c, look.underglow === c, c === 0 ? 'Underglow off' : 'Underglow colour', () => (l.underglow = c), c === 0 ? 'off' : ''));
 

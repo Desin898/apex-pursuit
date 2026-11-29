@@ -38,6 +38,7 @@ import { RaceRoute, Surface, WorldData } from './world/WorldData';
 import { Conditions, Environment, WEATHERS } from './world/Environment';
 import { PursuitView } from './world/PursuitView';
 import { RouteMarks } from './world/RouteMarks';
+import { AuroraStretch, auroraAt, pickAuroraStretches } from './world/auroraZones';
 import { fitLaps, joinText, lapChoices, pursuitPacing } from './game/pacing';
 import { staticBatch } from './world/StaticBatch';
 import { PhotoMode } from './ui/PhotoMode';
@@ -86,6 +87,8 @@ class Game {
   private race = this.makeRace();
   private online = new OnlineSession(() => this.race, this.settings);
   private carVisuals: PhantomX1[] = [];
+  /** 5D.2: where the northern lights are out this race */
+  private auroraStretches: AuroraStretch[] = [];
   /** the player's interior for the cockpit camera (4A) */
   private cockpit = new Cockpit();
   private cabin = 0;
@@ -2026,6 +2029,9 @@ class Game {
   /** Throw the current field away and build a new one (rivals on/off, difficulty change). */
   private rebuildRace(specs?: CarSpec[]): void {
     this.race = this.makeRace(specs);
+    // 5D.2: the stretches of road where the northern lights are out (the same for everyone online)
+    const online = this.online?.status === 'online';
+    this.auroraStretches = pickAuroraStretches(this.world, online ? this.online.raceSeed : Math.floor(Math.random() * 1e9));
     this.routeMarks?.set(this.race.route);
     this.resetRaceFlow();
     this.pview?.attach(this.race.pursuit, this.settings.quality);
@@ -2150,7 +2156,10 @@ class Game {
       s.vx = s.vz = s.speed = s.forwardSpeed = s.sideSlip = s.yawRate = 0;
       s.yaw = 0.6;
       s.pitch = s.roll = 0;
-      s.y = this.world.heightAt(s.x, s.z);
+      // 5D.2: standing on its springs on the car park, like a car at rest on the road (the
+      // ground under the wheels was left at 0, so the contact shadow was drawn under the land)
+      const gh = this.world.heightAt(s.x, s.z);
+      s.y = gh + V.staticCompression;
       s.rpm = 950;
       s.throttle = s.brake = 0;
       s.nitroActive = false;
@@ -2158,8 +2167,8 @@ class Game {
       for (let i = 0; i < 4; i++) {
         s.wheelSlip[i] = 0;
         s.wheelContact[i] = true;
-        s.wheelGround[i] = 0;
-        s.wheelDrop[i] = 0;
+        s.wheelGround[i] = gh;
+        s.wheelDrop[i] = V.staticCompression;
       }
     } else {
       const R = 15;
@@ -2184,7 +2193,8 @@ class Game {
       s.speed = v;
       s.forwardSpeed = v * Math.cos(slip);
       s.sideSlip = -toward * slip;
-      s.y = this.world.heightAt(nx, nz);
+      const gh = this.world.heightAt(nx, nz);
+      s.y = gh + V.staticCompression;
       s.pitch = 0.012;
       s.roll = -toward * 0.035;
       s.steerAngle = -toward * 0.42; // opposite lock
@@ -2195,8 +2205,8 @@ class Game {
       for (let i = 0; i < 4; i++) {
         s.wheelSlip[i] = i < 2 ? 0.25 : 1;
         s.wheelContact[i] = true;
-        s.wheelGround[i] = 0;
-        s.wheelDrop[i] = 0;
+        s.wheelGround[i] = gh;
+        s.wheelDrop[i] = V.staticCompression;
         s.wheelSurface[i] = 0;
         s.wheelRot[i] += ((i < 2 ? v : v * 1.8) / 0.36) * dt;
       }
@@ -2568,6 +2578,13 @@ class Game {
           if (e.mine) {
             this.audio.propHit(e.kind === 'cone' ? 0 : 1);
             this.haptics.pulse(e.kind === 'cone' ? 0.25 : 0.6, 0.4, 0.15);
+            // 5D.2: through the roadblock's barricade: a loud crack of wood and a jolt
+            if (e.kind === 'barricade') {
+              this.audio.impact(9);
+              this.rig.addShake(0.8);
+              this.haptics.pulse(1, 0.9, 0.3);
+              this.hud.pop('ROADBLOCK', 'Smashed through', true, 1.6);
+            }
           }
           break;
         case 'policeHit':
@@ -2802,6 +2819,9 @@ class Game {
       const s = cars[i].s;
       e.braking = (s.brake > 0.05 && s.gear !== -1) || s.handbrake;
     }
+    // 5D.2: the aurora only over its stretches of the lap (the menus keep the whole sky)
+    if (this.state === 'menu' || !this.race) this.env.setAuroraLocal(1);
+    else this.env.setAuroraLocal(auroraAt(this.world, this.auroraStretches, this.race.player.trackIndex));
     this.env.update(this.state === 'paused' ? 0 : dt, this.time, this.rig.camera, list, this.carVisuals[0]?.root ?? null, this.renderer.getPixelRatio());
     // 5D: snow settles on the cars while it snows
     updateCarSnow(this.state === 'playing' || this.state === 'results' ? dt : 0, this.snowFall(), this.physics.s.speed);

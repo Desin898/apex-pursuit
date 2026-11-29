@@ -613,7 +613,8 @@ import { POLICE } from '../src/config';
       me.physics.reset(S[i0].x, S[i0].z, Math.atan2(S[i0].tx, S[i0].tz));
       stepRace(race, 0.05);
       p.placeRoadblock(me, 120);
-      const pieces = p.obstacles.filter((o) => o.group === 'roadblock');
+      // (5D.2: the gap is filled by the breakable barricade: the gap is the space between the rest)
+      const pieces = p.obstacles.filter((o) => o.group === 'roadblock' && o.kind !== 'barricade');
       // the gap: the widest space between neighbouring pieces, measured across the track
       const offs = pieces
         .map((o) => {
@@ -1122,9 +1123,15 @@ import { policeVehicle } from '../src/game/Pursuit';
       me.s.vx = q.tx * 30;
       me.s.vz = q.tz * 30;
       for (let i = 0; i < 3 / DT && !award; i++) {
-        // hold the line through the gap
+        // hold the line through the gap (5D.2: steer at a point on that line 30 m on; the old
+        // steering by track offset hardly turned the wheel at speed, and the car only got
+        // through on a straight stretch)
         const k = world.nearestTrack(me.s.x, me.s.z)!;
-        const steer = Math.max(-1, Math.min(1, (k.offset - hit.offset) * 0.4));
+        const ahead = S[(k.index + 15) % N];
+        const ax = ahead.x + ahead.nx * hit.offset;
+        const az = ahead.z + ahead.nz * hit.offset;
+        const herr = Math.atan2(ax - me.s.x, az - me.s.z) - me.s.yaw;
+        const steer = Math.max(-1, Math.min(1, -Math.atan2(Math.sin(herr), Math.cos(herr)) * 12));
         race.step({ throttle: 0.6, brake: 0, steer, handbrake: false, nitro: false, analog: true, shiftUp: false, shiftDown: false }, DT);
         for (const c of race.cars) c.s.impacts.length = 0;
         for (const e of p.events) if (e.type === 'bounty' && e.why === 'Through a roadblock') award = `+${e.amount}`;
@@ -1650,4 +1657,184 @@ import { blackIce } from '../src/world/surfaceMaps';
     }
   }
   check('5D: black ice is slippery', iceSpots > 20 && iceGrip / iceSpots < 0.62 * (snowGrip / Math.max(1, snowSpots)) && matched === total, `${iceSpots} points on black ice: grip ${(iceGrip / Math.max(1, iceSpots)).toFixed(2)} of dry, against ${(snowGrip / Math.max(1, snowSpots)).toFixed(2)} on thin snow nearby; the ice the tyres feel is the ice drawn on the road at ${matched}/${total} points`);
+}
+
+// ── 5D.2: tyres that sit on the road; the police on the mountain; the SWAT roadblock ──
+import { policeVehicle as policeVehicle2 } from '../src/game/Pursuit';
+import { clamp, wrapAngle } from '../src/core/math';
+{
+  // 1. every car's wheels, at rest and at 100 km/h on a flat road: the bottom of each drawn tyre
+  //    (its centre is placed one wheel radius above this point, whatever the wheel's size) is on
+  //    the ground under it
+  let worst = 0;
+  let where = '';
+  const cars: [string, VehiclePhysics][] = [
+    ['Phantom X1', new VehiclePhysics(world)],
+    ['police cruiser', new VehiclePhysics(world, policeVehicle2('cruiser'))],
+    ['SWAT van', new VehiclePhysics(world, policeVehicle2('rammer'))],
+  ];
+  const S = world.samples;
+  let best = 0;
+  for (let i = 0; i < S.length; i++) if (Math.abs(S[i].curv) < Math.abs(S[best].curv) && S[i].y === 0) best = i;
+  for (const [name, ph] of cars) {
+    const p = S[best];
+    ph.reset(p.x, p.z, Math.atan2(p.tx, p.tz));
+    const f = newFrame();
+    const L = newLayout();
+    const meas = (when: string) => {
+      const s = ph.s;
+      updateFrame(s, s, f, DT);
+      layoutCar(s, s, f, WHEEL_X, WHEEL_Z, L);
+      for (let k = 0; k < 4; k++) {
+        const plane = f.y + WHEEL_Z[k] * f.pitch + WHEEL_X[k] * f.roll;
+        const bottom = plane + L.wheelY[k];
+        const d = bottom - s.wheelGround[k];
+        if (Math.abs(d) > Math.abs(worst)) {
+          worst = d;
+          where = `${name} ${when} wheel ${k}`;
+        }
+      }
+    };
+    for (let k = 0; k < 120; k++) ph.step(input(), DT);
+    meas('at rest');
+    for (let k = 0; k < 2400 && ph.s.speed < 100 / 3.6; k++) ph.step(input({ throttle: 1 }), DT);
+    for (let k = 0; k < 60; k++) {
+      ph.step(input({ throttle: ph.s.speed < 100 / 3.6 ? 0.6 : 0.2 }), DT);
+      meas('at 100 km/h');
+    }
+  }
+  check('5D.2: tyres on the road', Math.abs(worst) <= 0.02, `the furthest any drawn tyre is from the road under it, for the Phantom X1, a police cruiser and the SWAT van, at rest and at 100 km/h: ${(worst * 100).toFixed(1)} cm${where ? ` (${where})` : ''}`);
+}
+{
+  // 2. a pursuit on Hanagiri: the police find you, focus on a runaway leader, and the roadblock
+  //    goes down on the road ahead of the leader, in their path
+  const hw = new WorldData(HANAGIRI_PASS);
+  const race = new Race(hw, Race.soloSpecs(7, defaultLoadout()), 'medium', 0);
+  race.targetLaps = 2;
+  const p = race.enablePursuit(5);
+  const bot = new AIDriver(hw, race.line, 'clean', AI.levels.hard, 9);
+  let t = 0;
+  let joined = 0;
+  let near = 0;
+  let onRoad = 0;
+  let spawned = 0;
+  let worstY = 0;
+  let blocks = 0;
+  let blockAhead = 0;
+  let blockInPath = 0;
+  let leadT = 0;
+  let leadOn = 0;
+  let otherOn = 0;
+  const sp = new Set<number>();
+  while (!race.over && t < 640) {
+    const me = race.player;
+    if (p.bustedT <= 0) bot.update(me, race.cars.concat(p.traffic()), DT, race.held ? -race.countdown : race.time, 0);
+    race.step({ ...me.input }, DT);
+    for (const c of race.cars) c.s.impacts.length = 0;
+    for (const e of p.events) {
+      if (e.type === 'roadblock') {
+        const vans = p.obstacles.filter((o) => o.kind === 'blockCar');
+        const lead = race.player; // the police set roadblocks for the human leader
+        const G = p.roadblockGap();
+        if (G && vans.length === 2) {
+          blocks++;
+          const L = hw.trackLength;
+          let g = G.s - lead.trackS;
+          if (g < -L / 2) g += L;
+          if (g > L / 2) g -= L;
+          if (g > 100 && g < 1100) blockAhead++;
+          const h = hw.nearestTrack(G.x, G.z);
+          if (h && Math.abs(h.offset) < hw.halfWidth) blockInPath++;
+        }
+      }
+    }
+    p.events.length = 0;
+    t += DT;
+    if (!p.joined) continue;
+    joined += DT;
+    for (const u of p.units) {
+      if (!u.active) continue;
+      if (!sp.has(u.id + 1000 * Math.round(u.car.s.x))) {
+        sp.add(u.id + 1000 * Math.round(u.car.s.x));
+      }
+      const hit = hw.nearestTrack(u.car.s.x, u.car.s.z);
+      spawned++;
+      if (hit && Math.abs(hit.offset) < hw.roadBand + 2) {
+        onRoad++;
+        worstY = Math.max(worstY, Math.abs(u.car.s.y - hw.heightAt(u.car.s.x, u.car.s.z)));
+      }
+    }
+    if (p.units.some((u) => u.active && u.target === me && Math.hypot(u.car.s.x - me.s.x, u.car.s.z - me.s.z) < 120)) near += DT;
+    // the leader's share of the police when they are well clear
+    const order = race.cars.slice().sort((a, b) => race.distanceOf(b) - race.distanceOf(a));
+    if (order[0] === me && (race.distanceOf(order[0]) - race.distanceOf(order[1])) * hw.trackLength > 1000 * 0 + 230 * 1.4) {
+      leadT += DT;
+      const on = p.units.filter((u) => u.active && u.target === me).length;
+      const off = p.units.filter((u) => u.active && u.target && u.target !== me).length;
+      leadOn += on * DT;
+      otherOn += off * DT;
+    }
+  }
+  check(
+    '5D.2: police on Hanagiri',
+    near / joined > 0.25 && blocks >= 2 && blockAhead === blocks && blockInPath === blocks && onRoad / Math.max(1, spawned) > 0.9 && worstY < 0.6 && p.level >= 4,
+    `with the police out ${joined.toFixed(0)} s: one on your tail ${((near / joined) * 100).toFixed(0)} % of the time, Heat reached ${p.level}; ${blocks} roadblocks, ${blockAhead} of them 100-1100 m ahead of you and ${blockInPath} across their road; units on the road ${((onRoad / Math.max(1, spawned)) * 100).toFixed(1)} % of the time, never more than ${worstY.toFixed(2)} m off its surface; well clear in the lead for ${leadT.toFixed(0)} s, the police on you ${(leadOn / Math.max(1, leadT)).toFixed(1)} units against ${(otherOn / Math.max(1, leadT)).toFixed(1)} on everyone else`,
+  );
+  check('5D.2: a runaway leader draws the police', leadT < 5 || leadOn >= otherOn, `well clear in the lead for ${leadT.toFixed(0)} s: ${(leadOn / Math.max(1, leadT)).toFixed(1)} units on the leader, ${(otherOn / Math.max(1, leadT)).toFixed(1)} on the rest`);
+}
+{
+  // 3. the SWAT roadblock: hit the barricade at 80 km/h and it breaks (you go through, slower);
+  //    drive into a van at the same speed and it stops you
+  const run = (aim: 'gap' | 'van') => {
+    const race = new Race(world, Race.soloSpecs(0, defaultLoadout()), 'medium', 0);
+    race.targetLaps = 3;
+    const p = race.enablePursuit(3);
+    race.countdown = 0;
+    p.joined = false; // just the roadblock: no units on the road
+    p.heat = 3.5;
+    const me = race.player;
+    const S = world.samples;
+    // a straight
+    let i0 = 0;
+    for (let i = 0; i < S.length; i++) if (Math.abs(S[i].curv) < 1e-4) {
+      let ok = true;
+      for (let k = 0; k < 150 && ok; k++) if (Math.abs(S[(i + k) % S.length].curv) > 1 / 400) ok = false;
+      if (ok) {
+        i0 = i;
+        break;
+      }
+    }
+    const a = S[i0];
+    me.physics.reset(a.x, a.z, Math.atan2(a.tx, a.tz));
+    race.step(input(), DT);
+    p.placeRoadblock(me, 140);
+    const G = p.roadblockGap()!;
+    const van = p.obstacles.find((o) => o.kind === 'blockCar')!;
+    const tx = aim === 'gap' ? G.x : van.x;
+    const tz = aim === 'gap' ? G.z : van.z;
+    // lined up on the target, 70 m out, at 80 km/h
+    const dx = tx - a.x;
+    const dz = tz - a.z;
+    const l = Math.hypot(dx, dz);
+    me.physics.reset(tx - (dx / l) * 70, tz - (dz / l) * 70, Math.atan2(dx, dz));
+    me.s.vx = (dx / l) * (80 / 3.6);
+    me.s.vz = (dz / l) * (80 / 3.6);
+    let broke = 0;
+    let minV = 99;
+    let past = false;
+    for (let k = 0; k < 4 / DT; k++) {
+      const s = me.s;
+      const err = wrapAngle(Math.atan2(tx + (dx / l) * 40 - s.x, tz + (dz / l) * 40 - s.z) - s.yaw);
+      race.step({ ...input({ throttle: s.speed < 80 / 3.6 ? 0.7 : 0.15, steer: clamp(-err * 8, -1, 1), analog: true }) }, DT);
+      for (const e of p.events) if (e.type === 'smash' && e.kind === 'barricade') broke++;
+      p.events.length = 0;
+      for (const c of race.cars) c.s.impacts.length = 0;
+      minV = Math.min(minV, me.s.speed);
+      if ((me.s.x - tx) * (dx / l) + (me.s.z - tz) * (dz / l) > 6) past = true;
+    }
+    return { broke, minV, past, after: me.s.speed };
+  };
+  const g = run('gap');
+  const v = run('van');
+  check('5D.2: the barricade breaks, the vans stop you', g.broke >= 1 && g.past && g.minV > 40 / 3.6 && !v.past && v.minV < 5, `at 80 km/h into the barricade: ${g.broke} section(s) smashed, through it at ${(g.minV * 3.6).toFixed(0)} km/h; into a van: ${v.past ? 'went through!' : `stopped (${(v.minV * 3.6).toFixed(0)} km/h)`}`);
 }

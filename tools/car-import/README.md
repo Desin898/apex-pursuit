@@ -109,3 +109,12 @@ node tools/car-import/pack.mjs cars-src/mycar --out play/cars --out dist/cars
 
 Meshopt geometry and WebP textures make a typical 25 MB export about 1.5 MB. The game picks the pack up on its own
 next time it starts. Copy `play/cars/` next to `ApexPursuit.html` for friends who should see the car.
+
+## 5D.2: police vehicles and props from glTF
+
+- `prep-gltf.py` (glTF → .blend for `convert.py`) can now also find a light bar by height: `"lightbarMinZ"` (metres)
+  with `"lightbarMat"` (a material pattern), for models whose lights share a textured material.
+- `pack.mjs --tex 512` packs a car with smaller textures (the SWAT van uses 512 px).
+- Models that carry their own painted textures use the slots `tex1` … `tex5` (plain textured materials).
+- Props: `barricade.py` splits a model into pieces (so it can break apart) and `pack-prop.mjs` puts it in the pack
+  with `"role": "prop"`. The game loads it with `propModel(id)`. See `cars-src/roadblock/prop.json`.

@@ -1,0 +1,9 @@
+{
+  "id": "roadblock",
+  "role": "prop",
+  "credit": "\"Road Block\" by Louis (sketchfab.com/LinkBA), CC BY 4.0",
+  "build": [
+    "blender -b --python tools/car-import/barricade.py -- <road_block>/scene.gltf out/roadblock.glb --ratio 0.22 --pieces 12",
+    "node tools/car-import/pack-prop.mjs out/roadblock.glb roadblock '\"Road Block\" by Louis (sketchfab.com/LinkBA), CC BY 4.0' --tex 512"
+  ]
+}

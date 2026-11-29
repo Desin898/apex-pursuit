@@ -18,6 +18,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { addSnowLayer } from './carSnow';
+import { conformGroundCards, groundCardGeometry, tyreShadeTexture } from './groundCards';
 import { mainOnly } from '../core/layers';
 import { mergeByMaterial } from '../core/merge';
 import { POLICE_LOOK as PL } from '../config';
@@ -283,6 +284,7 @@ export class PoliceCar {
   private reverse: THREE.MeshStandardMaterial;
   private alley: THREE.MeshStandardMaterial;
   private cards = new THREE.Group();
+  private shade = new THREE.Group();
   private redPool: THREE.MeshBasicMaterial;
   private bluePool: THREE.MeshBasicMaterial;
   private beam: THREE.MeshBasicMaterial;
@@ -332,7 +334,16 @@ export class PoliceCar {
     const S = this.shell;
     b.add(S, D);
 
-    if (this.style === 'pickup') {
+    // 5D.2: the heavy unit is the SWAT van when the pack has it
+    const van = this.style === 'pickup' ? policeKit(unit, 'swat-van', kitMats(true, this.brake, this.reverse), { polred: rO, polblue: bI, head: hL }) : null;
+    if (van) {
+      this.kit = van;
+      this.wheelR = van.wheels[0].r;
+      for (const o of van.body) this.kitNear.add(o);
+      for (const o of van.mid) this.kitMid.add(o);
+      this.kitMid.visible = false;
+      b.add(this.kitNear, this.kitMid);
+    } else if (this.style === 'pickup') {
       this.wheelR = 0.5;
       b.position.y = 0.2;
       const lower = new THREE.Mesh(M.pickLower, M.black);
@@ -505,9 +516,8 @@ export class PoliceCar {
     // night and wet: a white beam ahead, red / blue pools either side
     const card = (w: number, l: number, x: number, z0: number, map: THREE.Texture) => {
       const mat = new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
-      const g = new THREE.PlaneGeometry(w, l);
-      g.rotateX(-Math.PI / 2);
-      g.translate(x, 0.04, z0 + l / 2);
+      // 5D.2: laid on the ground each frame (groundCards.ts)
+      const g = groundCardGeometry(w, l, x, z0, l > 15 ? 4 : 3, l > 15 ? 12 : 3);
       const m = new THREE.Mesh(g, mat);
       m.renderOrder = 6;
       this.cards.add(m);
@@ -519,6 +529,30 @@ export class PoliceCar {
     this.cards.visible = false;
     this.root.add(this.cards);
     mainOnly(this.cards);
+    // 5D.2: a soft shadow under the car and a darker one round each tyre, so it sits on the road
+    const shadeMat = new THREE.MeshBasicMaterial({ map: tyreShadeTexture(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 });
+    let hw = 0.9;
+    let zf = 1;
+    let zr = -1;
+    for (const w of this.wheels) {
+      hw = Math.max(hw, Math.abs(w.pivot.position.x) + 0.2);
+      zf = Math.max(zf, w.pivot.position.z + 0.95);
+      zr = Math.min(zr, w.pivot.position.z - 1.0);
+    }
+    const under = groundCardGeometry(hw * 2 + 0.6, zf - zr + 0.6, 0, zr - 0.3, 2, 3);
+    const body = new THREE.Mesh(under, shadeMat);
+    body.renderOrder = 2;
+    this.shade.add(body);
+    const tyreMat = shadeMat.clone();
+    tyreMat.opacity = 0.75;
+    for (let i = 0; i < 4; i++) {
+      const k = this.wheelR / 0.34;
+      const t = new THREE.Mesh(groundCardGeometry(0.5 * k, 1.05 * k, this.wheels[i].pivot.position.x, this.wheels[i].pivot.position.z - 0.52 * k, 1, 2), tyreMat);
+      t.renderOrder = 3;
+      this.shade.add(t);
+    }
+    this.root.add(this.shade);
+    mainOnly(this.shade);
     // far away: a glowing light-bar sprite stands in for the car
     this.farMat = new THREE.SpriteMaterial({ map: M.glow, color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this.farSprite = new THREE.Sprite(this.farMat);
@@ -664,7 +698,10 @@ export class PoliceCar {
     // road light: at night, and on a wet road at any time
     const kk = Math.max(this.night, this.wet * 0.55);
     this.cards.visible = kk > 0.01 && lod < 2;
+    this.shade.visible = lod < 2;
+    if (this.shade.visible) conformGroundCards(this.shade, 0.015);
     if (this.cards.visible) {
+      conformGroundCards(this.cards, 0.04);
       this.beam.color.setRGB(0.6 * this.night, 0.65 * this.night, 0.72 * this.night);
       this.redPool.color.setRGB(0.6 * red * kk, 0.03 * red * kk, 0.05 * red * kk);
       this.bluePool.color.setRGB(0.04 * blue * kk, 0.13 * blue * kk, 0.7 * blue * kk);

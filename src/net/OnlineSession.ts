@@ -146,6 +146,12 @@ export class OnlineSession {
   private transport: Transport | null = null;
   private joined = 0;
   private raceKey = '';
+  /** 5D.2: a number every player in this race shares (host id + race id), for things that must match */
+  get raceSeed(): number {
+    let h = 2166136261;
+    for (let i = 0; i < this.raceKey.length; i++) h = Math.imul(h ^ this.raceKey.charCodeAt(i), 16777619);
+    return h >>> 0;
+  }
   private raceId = 0;
   private roster: HostBlock['r'] = [];
   private aiRoster: HostBlock['a'] = [];

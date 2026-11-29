@@ -314,7 +314,7 @@ export class WheelLook {
   private omega = 0;
 
   constructor(private rim: THREE.MeshStandardMaterial) {
-    const base = { color: 0xffffff, map: discTexture(), metalness: 0.85, roughness: 0.4, emissive: new THREE.Color(1.0, 0.3, 0.06), emissiveIntensity: 0 };
+    const base = { color: 0xffffff, map: discTexture(), metalness: 0.85, roughness: 0.4, emissive: new THREE.Color(0.9, 0.16, 0.03), emissiveIntensity: 0 };
     this.discF = new THREE.MeshStandardMaterial(base);
     this.discR = new THREE.MeshStandardMaterial(base);
     this.blur = new THREE.MeshStandardMaterial({ color: rim.color.clone(), map: blurTexture(), transparent: true, opacity: 0, depthWrite: false, metalness: 0.7, roughness: 0.45 });
@@ -330,8 +330,9 @@ export class WheelLook {
     const cool = (h: number) => h * (0.22 + 0.006 * s.speed);
     this.heatF = clamp01(this.heatF + (brakeW * 0.0105 - cool(this.heatF)) * dt);
     this.heatR = clamp01(this.heatR + (brakeW * 0.0062 + (s.handbrake ? s.speed * 0.006 : 0) - cool(this.heatR)) * dt);
-    this.discF.emissiveIntensity = 4.5 * smoothstep(0.35, 1, this.heatF) ** 1.5;
-    this.discR.emissiveIntensity = 4.5 * smoothstep(0.35, 1, this.heatR) ** 1.5;
+    // 5D.2: a dull red only after really hard braking (it lit the whole wheel face before)
+    this.discF.emissiveIntensity = 1.6 * smoothstep(0.6, 1, this.heatF) ** 2;
+    this.discR.emissiveIntensity = 1.6 * smoothstep(0.6, 1, this.heatR) ** 2;
 
     // spokes blur from ~30 km/h (where they start to strobe at 60 fps) to fully smeared by ~70
     this.omega += (Math.abs(s.forwardSpeed) / V.wheelRadius - this.omega) * Math.min(1, dt * 8);

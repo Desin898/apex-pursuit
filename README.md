@@ -130,6 +130,151 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 5D.2: a real aurora, planted tyres, two glitches fixed, and a police force that works on Hanagiri
+
+### Northern lights, only in a few places
+- **Where:** the aurora is no longer over the whole lap. Each race picks two or three stretches where the sky
+  opens up: the fields out of the village, the open slopes of the switchbacks, the pass above the tree line,
+  and the valley. It fades in over about 200 m as you drive into a stretch and fades out as you leave.
+  Online, every player gets the same stretches (the pick is seeded by the race).
+- **Look:** drawn as it looks from the ground, like your reference picture:
+  - one to three ribbons, each a curtain with a sharp, bright lower edge;
+  - the edge snakes up and down across part of the sky;
+  - saturated green, turning cyan where the curtain folds side-on;
+  - fading upwards in faint vertical rays.
+
+  Night is full strength, dusk is faint, Snow shows it only through gaps in the cloud, and Rain has none.
+  Under it the snow, the road and the paint pick up a green tint.
+- **Stars:** far fewer: mostly faint, a handful of bright ones, dimmed near the horizon. Behind a bright curtain
+  they disappear. The Milky Way is a soft glow now, not a glitter.
+
+![Northern lights](docs/5d2/northern-lights.jpg)
+
+### Tyres that sit on the road
+- **Contact shade:** every car now has a dark shade round each tyre's contact patch, as well as the soft
+  shadow under the body. The police cars have both too (they had none before). The cars look planted,
+  most of all on a wet road at night.
+- **Inside the rims:** the inside of each rim's barrel is now shaded. At dusk and at night it used to be lit
+  as brightly as the rim's face, so the wheels looked lit from inside.
+- **Brake glow:** the glowing brake discs only show after really hard braking, as a dull red.
+- **Garage, the car park:** the car park was a fan of 22 m triangles that stood up to 20 cm above the ground
+  the car stands on, so the showroom car's tyres sank into the concrete and its joints ran across the
+  wheels. It now follows the ground in 1 m rings. The showroom car also sits on its springs, with its
+  contact shadow on the ground (that shadow used to be drawn under the land).
+- **Garage, colours:** the edition's own rim and caliper colours are now choices of their own ("Factory").
+  Every rim colour shows on the GT3 RS's real wheels.
+- **Measured:** the drawn tyres sit within 2 mm of the road at rest. A new test checks the wheel layout at
+  rest and at 100 km/h.
+
+![Tyres](docs/5d2/tyres.jpg)
+
+### Glitch: the streaked wall in the snow sky
+The "sky" that looked like a giant streaked wall (at the forest exit into the switchbacks, by the rock
+cutting) was the Snow weather's distant tree-line band. It is a 120 m tall ring 640 m round the forest,
+cut from the winter photo. The road runs out through that ring, so there the band stood a few dozen metres
+away and filled the sky. It now only shows as a distant tree line: it fades out when it is closer than
+about 400 m. The palm-like "young spruce" bushes, which looked like ghostly ferns by the road, are now
+small spruces.
+
+![The same spot now](docs/5d2/snow-sky-fixed.jpg)
+
+### Glitch: the start line floating in the air
+The white strip across the grid at roof height was the cars' night headlight beam. It is a flat card
+34 m long, fixed to the car. On the start straight the road falls away from the cars, so the far end of
+the card stood a metre above the road, and its edge showed as a floating white line. The beams, the
+tail-light glow and the police cars' red and blue pools now lie on the ground, point by point, every frame.
+
+![Start line](docs/5d2/start-line.jpg)
+
+### The police on Hanagiri: what was broken, and what is fixed
+A recorded pursuit race on each map (`tools/pursuit-audit.ts`) showed this on Hanagiri before the fix:
+- the two units dropped 400–1,500 m behind and stayed there for the whole race;
+- Heat never left 1, so there were no roadblocks, no spikes and no helicopter;
+- a unit was within 60 m of its target 5 % of the time, and of you 0 %.
+
+What was wrong, and what changed:
+- **The catch-up rule:** the rule that brings a unit back when it falls hopelessly behind had its sign the
+  wrong way round. It only ever moved a unit that was far *ahead*. Now a unit more than 380 m behind
+  (×1.4 on the mountain) that can't see you is brought back: close behind you, or up the road ahead of you.
+- **Interceptors:** units are now sent ahead of you, out of sight round a bend or over a crest. They roll on
+  slowly in your lane until you catch them, then become the rolling block in front of you. Any unit that
+  finds itself ahead of you waits the same way (before, it drove off).
+- **Air One** calls out where you are and how fast you're going, and sends a unit ahead to cut you off.
+  For example: *"Air One: suspect doing 212 through the switchbacks. Unit four, get ahead of them and
+  block."*
+- **Heat** creeps up while the police are out, faster when you have run away from the field. On the long
+  mountain lap, roadblocks start at Heat 2.
+- **Runaway leaders:** a human leading by more than ~320 m now draws the police. It gets most of the
+  units, the interceptors, the roadblocks and Air One. Before, the police went for whoever was nearest.
+  Online, the units share themselves out between players: a car that is already chased by several counts
+  as further away.
+- **Roadblock sites:** a straight or gentle bend, with 150 m of road before it in clear view (no crest, no
+  blind bend). Never in a gallery, on a bridge or in a sakura tunnel.
+- **Units on the road:** they spawn and respawn on Hanagiri's road surface. They drive with a little more
+  margin on the mountain. A unit that leaves the road is replaced sooner.
+- **Radio:** calls name the mountain's places (the forest climb, the switchbacks, the high pass...).
+- **Online fixes:** the saw horses were never sent online (they were missing from the list of kinds), and a
+  barrier broken on the host stayed whole on a guest. Both are fixed.
+
+Results now (same recorded race):
+- **Hanagiri:**
+  - Heat reaches 5 and the helicopter comes out;
+  - 6–8 roadblocks a race, every one on the road 100–1,100 m ahead of you;
+  - a unit is on your tail 45–60 % of the time;
+  - units are on the road surface 96 % of the time.
+- **Proving Grounds:** the police get there too: 3.1 units out on average, against 1.9 before, and Heat 4.
+
+### SWAT van roadblocks you can smash through
+- **The layout:** two SWAT vans parked nose to nose at an angle across the road, lights going. In the gap
+  between their noses is a wooden barricade with amber lamps. Concrete continues past the vans' tails to
+  the road edges.
+- **The vans** are a dead stop: hit one and you stop.
+- **The barricade** is the way through. Hit it above walking pace and it smashes: planks, posts and lamps
+  fly off tumbling, with sparks, splinters and a loud crack. You keep about 86 % of your speed and take a
+  knock that you feel in the camera and the pad.
+  - The pieces lie on the road for a while, then sink away.
+  - Online, the host decides when it breaks and every guest sees it break.
+  - Driving through it still earns the roadblock bounty.
+- **Heat 4+:** a spike strip goes down across the approach to the gap.
+- **The heavy unit** (from Heat 3) is now the SWAT van, a slow, heavy blocker. It used to be a pickup.
+
+![Roadblock](docs/5d2/roadblock.jpg)
+![A chase on Hanagiri](docs/5d2/police-chase.jpg)
+
+### Performance
+Main view, High quality, dusk, headless Chrome:
+- village: 2.25M triangles, 225 draws;
+- sakura tunnel: 1.98M triangles, 223 draws;
+- a SWAT roadblock in view with the police out: 1.88M triangles, 268 draws.
+
+The SWAT van is ~7.6k triangles near, ~2.4k at mid distance. The barricade is ~2.9k triangles, and its
+pieces throw no shadows. The car pack grew by 1.1 MB (van and barricade at 512 px textures).
+**The RTX 3050 frame rate still needs your F4 run.**
+
+### Credits
+"SWAT Police Van" by Zack_Hawley and "Road Block" by Louis, both CC-BY-4.0, are credited in About.
+
+### Tests
+`npm run test:physics` passes 73/73. These are new:
+- **5D.2: tyres on the road:** every car's drawn tyres stay on the road under them (Phantom X1, police
+  cruiser, SWAT van; at rest and at 100 km/h).
+- **5D.2: police on Hanagiri:** a full pursuit race. It checks:
+  - a unit is on your tail for a good share of the race;
+  - Heat reaches 4 or more;
+  - every roadblock is on the road 100–1,100 m ahead of you, across your path;
+  - units stay on the road surface.
+- **5D.2: a runaway leader draws the police:** while you are well clear in the lead, at least as many units
+  chase you as everyone else put together.
+- **5D.2: the barricade breaks, the vans stop you:** at 80 km/h into the barricade, you go through at about
+  80 km/h (86 % kept). Into a van, you stop dead.
+- **Online test:** a guest sees the SWAT roadblock where the host put it, and when the host smashes the
+  barricade, the guest's breaks too.
+
+Two older tests were updated to match:
+- **The 4F "through the gap" test** steered by track offset, which hardly turned the wheel at speed. It
+  only got through because its roadblock happened to be on a straight; it now steers at a point on the line.
+- **The 3C roadblock test** measures the gap without the barricade, because the barricade now fills it.
+
 ## New in Phase 5D.1: northern lights, real police cars, an EC135 and pagoda houses
 
 ### Northern lights

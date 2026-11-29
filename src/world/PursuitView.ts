@@ -16,6 +16,7 @@ import { FlashPattern, PoliceCar } from '../vehicle/PoliceCar';
 import { mergeByMaterial } from '../core/merge';
 import { WorldData } from './WorldData';
 import { groundHeight } from './ground';
+import { propModel } from '../vehicle/ImportedCars';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -61,6 +62,29 @@ function stripeTexture(a: string, b: string): THREE.CanvasTexture {
   return t;
 }
 
+/** 5D.2: a piece of a smashed barricade, flying */
+interface Piece {
+  o: THREE.Object3D;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  wx: number;
+  wy: number;
+  wz: number;
+  rest: boolean;
+}
+interface ObsVis {
+  mesh: THREE.Object3D;
+  car?: PoliceCar;
+  brokenSeen: boolean;
+  spin: number;
+  t: number;
+  pieces?: Piece[];
+}
+
 interface BreakerVis {
   group: THREE.Group;
   pivot: THREE.Group;
@@ -72,7 +96,9 @@ interface BreakerVis {
 export class PursuitView {
   private units: PoliceCar[] = [];
   private blockPool: PoliceCar[] = [];
-  private obs = new Map<number, { mesh: THREE.Object3D; car?: PoliceCar; brokenSeen: boolean; spin: number; t: number }>();
+  private obs = new Map<number, ObsVis>();
+  /** 5D.2: the barricade's lamps (one material shared by every barricade: they blink together) */
+  private barLamp: THREE.MeshStandardMaterial | null = null;
   private gantries: { flash: THREE.MeshStandardMaterial; led: THREE.MeshStandardMaterial; flashT: number }[] = [];
   private breakers: BreakerVis[] = [];
   readonly heli: Helicopter;
@@ -464,7 +490,8 @@ export class PursuitView {
   private tmpV = new THREE.Vector3();
   private sprayAcc = new Map<number, number>();
 
-  private dropObstacle(o: { mesh: THREE.Object3D; car?: PoliceCar }): void {
+  private dropObstacle(o: ObsVis): void {
+    if (o.pieces) for (const p of o.pieces) this.scene.remove(p.o);
     if (o.car) {
       o.car.root.visible = false;
       this.blockPool.push(o.car);
@@ -691,12 +718,139 @@ export class PursuitView {
   }
   private flickT = 0;
 
+  /**
+   * 5D.2: the roadblock's wooden barricade (the "Road Block" model from the pack: planks on two
+   * trestles, a lamp on each end), stretched to its section of the gap. Its pieces fly apart
+   * when it is smashed. Without the pack: a striped sawhorse.
+   */
+  private makeBarricade(o: Obstacle): THREE.Object3D {
+    const grp = new THREE.Group();
+    const pm = propModel('roadblock');
+    const yaw = Math.atan2(-o.az, o.ax);
+    if (pm) {
+      const src = pm.group.clone(true);
+      const size = (pm.meta.size as number[] | undefined) ?? [2, 1.2, 1.2];
+      const sx = (o.hl * 2) / size[0];
+      src.traverse((c) => {
+        const m = c as THREE.Mesh;
+        if (!m.isMesh) return;
+        // (small pieces: no shadow draws for them; the vans throw the roadblock's shadow)
+        m.castShadow = false;
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (/light/i.test(mat.name) && !/holdy/i.test(mat.name)) {
+          if (!this.barLamp) {
+            this.barLamp = mat.clone();
+            this.barLamp.emissive = new THREE.Color(0xffa020);
+            this.barLamp.emissiveIntensity = 0;
+          }
+          m.material = this.barLamp;
+        }
+      });
+      // each piece keeps its own transform; the whole barricade is stretched across its section
+      const inner = new THREE.Group();
+      inner.scale.set(sx, 1, 1);
+      for (const c of [...src.children]) inner.add(c);
+      grp.add(inner);
+      grp.userData.pieces = inner;
+    } else {
+      const m = this.mats;
+      const g = this.geos;
+      const inner = new THREE.Group();
+      const plank = new THREE.Mesh(g.plank, m.saw);
+      plank.scale.x = o.hl;
+      inner.add(plank);
+      for (const sx of [-0.75, 0.75])
+        for (const sz of [-0.18, 0.18]) {
+          const leg = new THREE.Mesh(g.leg, m.wood);
+          leg.position.set(sx * o.hl, 0, sz);
+          leg.rotation.x = sz > 0 ? -0.2 : 0.2;
+          inner.add(leg);
+        }
+      grp.add(inner);
+      grp.userData.pieces = inner;
+    }
+    grp.position.set(o.x, groundHeight(o.x, o.z), o.z);
+    grp.rotation.y = yaw;
+    grp.userData.noBake = true;
+    this.scene.add(grp);
+    return grp;
+  }
+
+  /** 5D.2: the barricade breaks: every piece flies off with the car's push, tumbling. */
+  private shatter(o: Obstacle, e: ObsVis): void {
+    const inner = e.mesh.userData.pieces as THREE.Object3D | undefined;
+    if (!inner) return;
+    e.mesh.updateMatrixWorld(true);
+    const pieces: Piece[] = [];
+    const sp = Math.hypot(o.vx, o.vz);
+    for (const c of [...inner.children]) {
+      const wp = new THREE.Vector3();
+      c.getWorldPosition(wp);
+      const q = new THREE.Quaternion();
+      c.getWorldQuaternion(q);
+      const sc = new THREE.Vector3();
+      c.getWorldScale(sc);
+      // take it out of the barricade into the world, keeping where it is
+      this.scene.add(c);
+      c.position.copy(wp);
+      c.quaternion.copy(q);
+      c.scale.copy(sc);
+      const r = () => Math.random() - 0.5;
+      const k = 0.55 + Math.random() * 0.6;
+      pieces.push({
+        o: c, x: wp.x, y: wp.y, z: wp.z,
+        vx: o.vx * k + r() * (3 + sp * 0.15), vy: 1.5 + Math.random() * (2 + sp * 0.12), vz: o.vz * k + r() * (3 + sp * 0.15),
+        wx: r() * 14, wy: r() * 10, wz: r() * 14, rest: false,
+      });
+    }
+    e.pieces = pieces;
+    e.mesh.visible = false;
+    // splinters and sparks where it burst
+    const y = groundHeight(o.x, o.z) + 0.6;
+    const l = Math.max(0.1, sp);
+    this.particles.sparks(o.x, y, o.z, -o.vx / l, -o.vz / l, o.vx, o.vz, 14);
+    this.particles.stones(o.x, y - 0.3, o.z, o.vx * 0.6, o.vz * 0.6, 1);
+    for (let i = 0; i < 4; i++) this.particles.dust(o.x + (Math.random() - 0.5) * 2, y - 0.5, o.z + (Math.random() - 0.5) * 2, o.vx * 0.3, o.vz * 0.3, 0.6);
+  }
+
+  /** the flying pieces: gravity, a bounce on the road, then they lie still and fade away */
+  private flyPieces(e: ObsVis, dt: number): void {
+    const P = e.pieces!;
+    for (const p of P) {
+      if (!p.rest) {
+        p.vy -= 9.81 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        const g = groundHeight(p.x, p.z) + 0.08;
+        if (p.y < g) {
+          p.y = g;
+          if (Math.abs(p.vy) < 1.2 && Math.hypot(p.vx, p.vz) < 1.0) p.rest = true;
+          p.vy = Math.abs(p.vy) * 0.3;
+          p.vx *= 0.6;
+          p.vz *= 0.6;
+          p.wx *= 0.5;
+          p.wy *= 0.5;
+          p.wz *= 0.5;
+        }
+        p.o.rotation.x += p.wx * dt;
+        p.o.rotation.y += p.wy * dt;
+        p.o.rotation.z += p.wz * dt;
+      }
+      p.o.position.set(p.x, p.y, p.z);
+    }
+    // lie there a while, then sink away
+    if (e.t > 14) for (const p of P) p.o.position.y -= Math.min(0.6, (e.t - 14) * 0.25);
+  }
+
   private makeObstacle(o: Obstacle): { mesh: THREE.Object3D; car?: PoliceCar } {
     const m = this.mats;
     const g = this.geos;
     const yaw = Math.atan2(-o.az, o.ax); // local +x along the long axis
+    if (o.kind === 'barricade') return { mesh: this.makeBarricade(o) };
     if (o.kind === 'blockCar') {
-      const car = this.blockPool.pop() ?? new PoliceCar('cruiser', 9 + this.obs.size);
+      // 5D.2: the roadblock's vehicles are SWAT vans (the heavy unit's model)
+      const car = this.blockPool.pop() ?? new PoliceCar('rammer', 9 + this.obs.size);
       if (!car.root.parent) this.scene.add(car.root);
       car.setNight(this.night, this.wet);
       car.pattern = 'alternate';
@@ -739,6 +893,8 @@ export class PursuitView {
   /** Per frame. `alpha`: render interpolation between physics steps. */
   update(time: number, dt: number, alpha: number, camera: THREE.Camera): void {
     const p = this.pursuit;
+    // 5D.2: the barricades' amber lamps blink together
+    if (this.barLamp) this.barLamp.emissiveIntensity = (time * 1.4) % 1 < 0.5 ? 2.5 + 4 * this.night : 0.2;
     // gantry lights: red LED while the cameras are live, white flash on a capture
     for (const gt of this.gantries) {
       gt.flashT = Math.max(0, gt.flashT - dt);
@@ -816,6 +972,14 @@ export class PursuitView {
         this.obs.set(o.id, e);
       }
       if (e.car) e.car.update(null, null, time, e.car.root.position.distanceTo(cam));
+      if (o.kind === 'barricade') {
+        if (o.broken && !e.pieces) this.shatter(o, e);
+        if (e.pieces) {
+          e.t += dt;
+          this.flyPieces(e, dt);
+        }
+        continue;
+      }
       if (o.broken) {
         if (!e.brokenSeen) {
           e.brokenSeen = true;

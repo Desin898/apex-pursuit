@@ -17,11 +17,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
-const dir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
+const dir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--out' && args[i - 1] !== '--tex');
 if (!dir) {
   console.error('usage: node tools/car-import/pack.mjs <car folder> [--out play/cars]');
   process.exit(1);
 }
+const texSize = args.includes('--tex') ? Number(args[args.indexOf('--tex') + 1]) : 1024;
 const outs = args.flatMap((a, i) => (a === '--out' ? [args[i + 1]] : []));
 if (!outs.length) outs.push('play/cars');
 
@@ -35,7 +36,7 @@ const optimise = (name) => {
   const src = join(dir, name);
   if (!existsSync(src)) return null;
   const dst = join(tmp, name);
-  execFileSync('npx', ['--yes', '@gltf-transform/cli@4', 'optimize', src, dst, '--compress', 'meshopt', '--texture-compress', 'webp', '--texture-size', '1024',
+  execFileSync('npx', ['--yes', '@gltf-transform/cli@4', 'optimize', src, dst, '--compress', 'meshopt', '--texture-compress', 'webp', '--texture-size', String(texSize),
     '--simplify', 'false', '--instance', 'false', '--flatten', 'false', '--join', 'false', '--palette', 'false'], { stdio: 'inherit' });
   return readFileSync(dst).toString('base64');
 };

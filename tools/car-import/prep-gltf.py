@@ -95,8 +95,16 @@ print('WHEELS', sorted(f'{k}_{cn}:{len(ps)}' for (k, cn), ps in groups.items()))
 # the light bar (and other emergency lights): faces split by side into polred / polblue
 LB = re.compile(cfg.get('lightbar', '^$'), re.I)
 red = bpy.data.materials.new('polred'); blue = bpy.data.materials.new('polblue')
+LBZ = cfg.get('lightbarMinZ')  # 5D.2: or by height (lights that share a textured material)
+LBM = re.compile(cfg.get('lightbarMat', '.*'), re.I)
+def is_bar(o):
+    if LB.search(o.name) or any(LB.search(m) for m in mats(o)):
+        return True
+    if LBZ is not None and any(LBM.search(m) for m in mats(o)):
+        return min(v.co.z for v in o.data.vertices) > LBZ
+    return False
 for o in bpy.data.objects:
-    if not (LB.search(o.name) or any(LB.search(m) for m in mats(o))):
+    if not is_bar(o):
         continue
     o.data.materials.append(red); o.data.materials.append(blue)
     ir, ib = len(o.data.materials) - 2, len(o.data.materials) - 1

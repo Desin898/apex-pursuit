@@ -285,6 +285,13 @@ export const shaftUniforms = { uAmount: { value: 0 } };
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 export class Environment {
+  // 5D.2: the northern lights: how strong tonight, and how much shows here on the lap
+  private auroraBase = 0;
+  private auroraNight = 0;
+  private auroraLocal = 1;
+  private auroraShown = -1;
+  private hemiSky = new THREE.Color();
+  private hemiGround = new THREE.Color();
   conditions: Conditions = { weather: 'clear', time: 'dusk' };
   p: Preset = DUSK;
   /** 4G: the sky (clouds, stars, moon, shooting stars, lightning) */
@@ -552,14 +559,21 @@ export class Environment {
     // 5D.1: the northern lights: strong on a clear night, faint after sunset, glowing through the
     // snow cloud in winter; never under the rain
     const night = c.time === 'night' ? 1 : c.time === 'dynamic' ? clamp01(this.dynT) : 0;
-    const aurora = c.weather === 'rain' ? 0 : (0.28 + 0.72 * night) * (c.weather === 'snow' ? 0.85 : 1);
-    this.sky.setAurora(aurora);
+    // 5D.2: dusk faint, night full, snow through the gaps in the cloud; and only where the road
+    // is in one of the race's aurora stretches (setAuroraLocal, every frame)
+    const aurora = c.weather === 'rain' ? 0 : (0.22 + 0.78 * night) * (c.weather === 'snow' ? 0.8 : 1);
+    this.auroraBase = aurora;
+    this.auroraNight = night;
 
     // lights and fog
     v.sun.color.setHex(p.sunColor);
     v.sun.intensity = p.sunI;
-    v.hemi.color.setHex(p.hemiSky).lerp(AURORA_GREEN, 0.1 * aurora * night); // their green on the snow and the paint
+    v.hemi.color.setHex(p.hemiSky);
     v.hemi.groundColor.setHex(p.hemiGround);
+    this.hemiSky.copy(v.hemi.color);
+    this.hemiGround.copy(v.hemi.groundColor);
+    this.auroraShown = -1;
+    this.setAuroraLocal(this.auroraLocal);
     v.hemi.intensity = p.hemiI;
     const fog = scene.fog as THREE.FogExp2;
     fog.color.setHex(p.fog);
@@ -726,6 +740,21 @@ export class Environment {
    * Per frame. `cars`: every visible car's root (yaw-only ground frame) and whether it is braking.
    * `player` is the root that carries the real headlight spot (null in menus is fine).
    */
+  /**
+   * 5D.2: how much of the aurora shows where the player is (0..1, eased in and out along the lap).
+   * Their green light falls on the snow, the road and the paint under them.
+   */
+  setAuroraLocal(k: number): void {
+    this.auroraLocal = k;
+    const a = this.auroraBase * k;
+    if (Math.abs(a - this.auroraShown) < 0.004) return;
+    this.auroraShown = a;
+    this.sky.setAurora(a);
+    const g = a * this.auroraNight;
+    this.v.hemi.color.copy(this.hemiSky).lerp(AURORA_GREEN, 0.3 * g);
+    this.v.hemi.groundColor.copy(this.hemiGround).lerp(AURORA_GREEN, 0.18 * g);
+  }
+
   update(dt: number, time: number, camera: THREE.PerspectiveCamera, cars: { root: THREE.Object3D; braking: boolean }[], player: THREE.Object3D | null, pxScale: number): void {
     const cam = camera.position;
     if (dt > 0) {

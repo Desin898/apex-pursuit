@@ -242,14 +242,16 @@ function makeSpecies(): Species[] {
   const trunk = (h: number) => treeMaterial({ color: trunkCol, normalMap: trunkN, normalScale: new THREE.Vector2(0.8, 0.8) }, 'trunk', h, 0.02 * h);
   const hA = pp.spruceA_branch.max[1];
   const hB = pp.spruceB_branch.max[1];
-  const hS = pp.sapling_branch.max[1];
+  const SAP = 0.36;
+  const hS = hA * SAP;
   const hBare = pp.bare.max[1];
   const pine = new Uint8Array(pineBin);
   const sak = new Uint8Array(sakuraBin);
   return [
     { parts: [{ geo: partGeo(pine, pp.spruceB_trunk), mat: trunk(hB) }, { geo: partGeo(pine, pp.spruceB_branch), mat: needles(hB) }], h: hB, w: 2.7, near: 330, crown: hB * 0.3 },
     { parts: [{ geo: partGeo(pine, pp.spruceA_trunk), mat: trunk(hA) }, { geo: partGeo(pine, pp.spruceA_branch), mat: needles(hA) }], h: hA, w: 2.2, near: 330, crown: hA * 0.25 },
-    { parts: [{ geo: partGeo(pine, pp.sapling_branch), mat: needles(hS) }], h: hS, w: 1.15, near: 260, crown: 0.2 },
+    // 5D.2: the young spruce is a small copy of spruce A (the pack's own sapling looked like a palm frond)
+    { parts: [{ geo: partGeo(pine, pp.spruceA_trunk).scale(SAP, SAP, SAP), mat: trunk(hS) }, { geo: partGeo(pine, pp.spruceA_branch).scale(SAP, SAP, SAP), mat: needles(hS) }], h: hS, w: 2.2 * SAP, near: 260, crown: hS * 0.25 },
     {
       parts: [
         { geo: partGeo(sak, sp.sakura_bark), mat: treeMaterial({ map: barkT }, 'bark', 1, 0.025) },

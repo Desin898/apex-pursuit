@@ -519,4 +519,28 @@ export const POLICE = {
   smokeRadius: 10, // m the cloud grows to
   /** obstacle impact speed above which a breakable piece is smashed rather than nudged */
   breakSpeed: 3.5,
+  // ── 5D.2: a coordinated force, and the long mountain lap ──
+  /** a unit this far behind its target (× the venue's scale) that can't see it is brought back */
+  respawnBehind: 380,
+  /** interceptors join this far ahead of the car they are after (× scale), out of its sight */
+  interceptAhead: [240, 360],
+  /** at most this many units sent ahead to intercept, by Heat level 1..5 */
+  interceptors: [1, 1, 2, 2, 3],
+  /** an interceptor waits for its target at this share of its speed (never under 12 m/s) */
+  interceptPace: 0.45,
+  /** Heat creeps up while the police are out and nobody has evaded them */
+  heatTime: 0.0065,
+  /** a car leading the next by more than leadFocus m (× scale) draws the police to it, and Heat */
+  leadFocus: 230,
+  heatLead: 0.01,
+  /** the SWAT van roadblock: the barricade between the two vans breaks; through it you keep this
+   *  much of your speed, and it shakes the car */
+  barricadeSlow: 0.86,
+  barricadeHit: 3.2,
+  /** a roadblock needs this much clear road in front of it: a driver sees it this far out */
+  roadblockSight: 150,
+  /** at Heat 4+ a spike strip goes down this far before the roadblock, across its gap */
+  comboSpikeBack: [55, 75],
+  /** Air One calls the suspect's position to the ground units at most this often (s) */
+  heliCallEvery: 14,
 };

@@ -97,6 +97,24 @@ async def main():
         if not (hb["h"] and same): print("   host", ha, "guest", hb)
         check(hb["h"] and same, "a guest sees Air One and its drop where the host put it")
 
+        # 5D.2: the SWAT roadblock: a guest sees the host's vans and barricade in the same places,
+        # and when the barricade is smashed on the host, it is smashed on the guest too
+        await A.evaluate("(()=>{const p=__apex.race.pursuit;p.obstacles.length=0;return p.placeRoadblock(__apex.race.player,200)})()")
+        await A.wait_for_timeout(1500)
+        OBS = "JSON.stringify(__apex.race.pursuit.obstacles.filter(o=>o.group!=='zone').map(o=>[o.kind,Math.round(o.x*10)/10,Math.round(o.z*10)/10,o.broken?1:0]))"
+        oa = json.loads(await A.evaluate(OBS))
+        ob = json.loads(await B.evaluate(OBS))
+        def same_set(a, b):
+            return sorted((k, x, z) for k, x, z, _ in a) == sorted((k, x, z) for k, x, z, _ in b)
+        if not same_set(oa, ob): print("   host", oa, "guest", ob)
+        check(same_set(oa, ob) and sum(1 for o in oa if o[0] == 'blockCar') == 2 and any(o[0] == 'barricade' for o in oa), "a guest sees the SWAT roadblock (2 vans and the barricade) where the host put it")
+        await A.evaluate("(()=>{const p=__apex.race.pursuit;for(const o of p.obstacles)if(o.kind==='barricade'){o.broken=true;o.vx=20;o.vz=3}return 1})()")
+        await A.wait_for_timeout(1500)
+        ob2 = json.loads(await B.evaluate(OBS))
+        bro = [o for o in ob2 if o[0] == 'barricade']
+        check(bool(bro) and all(o[3] == 1 for o in bro), "the host smashes the barricade: the guest's breaks too")
+        await A.evaluate("(()=>{const p=__apex.race.pursuit;p.obstacles.splice(0,p.obstacles.length,...p.obstacles.filter(o=>o.group==='zone'));return 1})()")
+
         # 150 ms extra delay on Ben's outgoing states, like a friend in another city
         await B.evaluate("""(()=>{const ws=__apex.online.transport.ws;const send=ws.send.bind(ws);ws.send=(m)=>setTimeout(()=>{try{send(m)}catch(e){}},150);})()""")
         AUTO = """(()=>{const g=__apex; const orig=g.input.poll.bind(g.input); g.input.poll=(dt)=>{const a=orig(dt); const r=g.race, me=r.player, S=g.world.samples, N=S.length; const j=(me.trackIndex+Math.round((6+me.s.speed*0.4)/2))%N; const t=S[j]; let e=Math.atan2(t.x-me.s.x,t.z-me.s.z)-me.s.yaw; while(e>Math.PI)e-=2*Math.PI; while(e<-Math.PI)e+=2*Math.PI; a.steer=Math.max(-1,Math.min(1,-e*3)); a.analogSteer=true; a.throttle=me.s.speed<26?1:0; return a;}})()"""

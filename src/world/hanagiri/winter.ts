@@ -47,16 +47,25 @@ export function buildWinterLight(scene: THREE.Scene, world: WorldData): { update
       side: THREE.BackSide,
       vertexShader: /* glsl */ `
         varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        varying float vFar;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          // 5D.2: only ever a distant tree line. Where the road runs out near the ring, the band
+          // stood 120 m tall a few dozen metres away and filled the sky like a streaked wall.
+          vFar = smoothstep(380.0, 560.0, distance(wp.xz, cameraPosition.xz));
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D map;
         uniform vec3 uFog;
         uniform float uK;
         varying vec2 vUv;
+        varying float vFar;
         void main() {
           // the photo's tree band (a slice of its middle rows), faded into the haze at the top
           vec3 c = texture2D(map, vec2(vUv.x * 2.0, 0.40 + vUv.y * 0.2)).rgb;
-          float a = (1.0 - smoothstep(0.55, 0.95, vUv.y)) * uK;
+          float a = (1.0 - smoothstep(0.55, 0.95, vUv.y)) * uK * vFar;
           gl_FragColor = vec4(mix(c, uFog, 0.45), a);
         }`,
     }),

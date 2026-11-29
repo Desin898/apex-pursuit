@@ -210,14 +210,19 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
   pad.renderOrder = 2;
   if (mountain && world.pad.r > 0) {
     // 5A: the village car park: concrete laid over the land (it follows the ground)
-    const g = new THREE.CircleGeometry(world.pad.r, 48, 0, Math.PI * 2);
+    // 5D.2: rings every metre, so the concrete follows the land between its edge and its centre
+    // (a plain fan of 22 m triangles stood up to 20 cm proud of the ground the cars stand on, and
+    // the showroom car's tyres sank into it), and only just above the ground
+    const g = new THREE.RingGeometry(0.001, world.pad.r, 64, Math.ceil(world.pad.r));
     g.rotateX(-Math.PI / 2);
     const pa = g.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < pa.count; i++) pa.setY(i, gy(pa.getX(i) + world.pad.x, pa.getZ(i) + world.pad.z) + 0.05);
+    for (let i = 0; i < pa.count; i++) pa.setY(i, gy(pa.getX(i) + world.pad.x, pa.getZ(i) + world.pad.z) + 0.012);
     g.computeVertexNormals();
     const uvs = g.getAttribute('uv') as THREE.BufferAttribute;
     for (let i = 0; i < uvs.count; i++) uvs.setXY(i, pa.getX(i) / 7, pa.getZ(i) / 7);
-    const park = new THREE.Mesh(g, concreteMat(1, 1));
+    const pm = concreteMat(1, 1);
+    Object.assign(pm, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+    const park = new THREE.Mesh(g, pm);
     park.position.set(world.pad.x, 0, world.pad.z);
     park.receiveShadow = true;
     park.renderOrder = 2;

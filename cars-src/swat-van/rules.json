@@ -1,0 +1,16 @@
+{
+  "front": "-y",
+  "drop": "^$",
+  "wheels": { "tyre": "^tyre_", "rim": "^rim_", "brake": "^(brake|caliper)_" },
+  "steer": "^$",
+  "cabin": "^$",
+  "under": "^$",
+  "slots": [
+    ["^polred$", "polred"], ["^polblue$", "polblue"],
+    ["^Wheels$", "tex5"], ["^Glass$", "glass"], ["^Main_Body$", "tex1"], ["^Larger_Body_Parts$", "tex2"],
+    ["^SWAT_Writing$", "tex3"], ["^Small_Detail$", "tex4"], [".*", "black"]
+  ],
+  "decimate": [["^tyre_", 0.5], [".*", 0.55]],
+  "lod1": { "body": 0.14, "cabin": 0.06, "wheel": 0.14 },
+  "textures": { "tex1": "Main_Body_baseColor.png", "tex2": "Larger_Body_Parts_baseColor.png", "tex3": "SWAT_Writing_baseColor.png", "tex4": "Small_Detail_baseColor.png", "tex5": "Wheels_baseColor.png" }
+}

@@ -29,6 +29,7 @@ import { pursuitPacing } from './pacing';
 import { AirOne, type DropKind, type Heli } from './AirOne';
 export type { Heli, Drop, DropKind } from './AirOne';
 import type { NetCar, Race, RaceCar } from './Race';
+import { SAKURA_TUNNELS, zoneAtKm } from '../world/hanagiri/zones';
 
 /** cruiser: the patrol sedan; unmarked: a dark sedan from Heat 4; rammer: the heavy pickup from Heat 3 */
 export type UnitKind = 'cruiser' | 'unmarked' | 'rammer';
@@ -55,13 +56,17 @@ export interface PoliceUnit {
   hornT: number;
   /** 4F: its job in the squad round the target */
   role: SquadRole;
+  /** 5D.2: sent ahead of its target to cut it off (it waits on the road until the target comes) */
+  intercept: boolean;
 }
 
 /** 4F: lead = out in front slowing the target (rolling block); left / right = boxing it in from
  *  the sides; rear = ramming from behind; chase = on its own (catching up, or Heat 1) */
 export type SquadRole = 'chase' | 'lead' | 'left' | 'right' | 'rear';
 
-export type ObstacleKind = 'cone' | 'water' | 'saw' | 'jersey' | 'blockCar' | 'spikes';
+/** blockCar: a parked police vehicle (5D.2: the SWAT vans of a roadblock); barricade: the breakable
+ *  barrier between them (5D.2) */
+export type ObstacleKind = 'cone' | 'water' | 'saw' | 'jersey' | 'blockCar' | 'spikes' | 'barricade';
 export interface Obstacle {
   id: number;
   kind: ObstacleKind;
@@ -109,6 +114,9 @@ export type PursuitEvent =
   | { type: 'evaded'; bounty: number }
   | { type: 'breaker'; index: number; wrecked: number; bounty: number }
   | { type: 'wrecked'; unit: number };
+
+/** 5D.2: obstacle kinds as sent online (append only: the index is the wire format) */
+const NET_KINDS: ObstacleKind[] = ['jersey', 'blockCar', 'spikes', 'saw', 'barricade'];
 
 const SECTOR = ['the pit straight', 'sector one', 'the back of sector one', 'sector two', 'the far side', 'sector three', 'the run to the line'];
 const UNIT_NAMES = ['Unit two', 'Unit four', 'Unit six', 'Unit seven', 'Unit nine', 'Unit eleven'];
@@ -210,7 +218,7 @@ export class Pursuit {
         prev: { x: 0, y: -60, z: 0, yaw: 0, pitch: 0, roll: 0 }, grid: 0, remote: false, netId: `pol:${i}`, net: null, netTime: 0, netDistance: 0,
         gone: true, edition: 'police', look: race.player.look, finished: false, finishTime: 0, rejoins: 0,
       };
-      this.units.push({ id: i, kind, car, driver, active: false, respawnIn: 0, target: null, side: i % 2 === 0 ? 1 : -1, slowT: 0, sees: false, aggroT: 0, aggro: null, damage: 0, hornT: 99, role: 'chase' });
+      this.units.push({ id: i, kind, car, driver, active: false, respawnIn: 0, target: null, side: i % 2 === 0 ? 1 : -1, slowT: 0, sees: false, aggroT: 0, aggro: null, damage: 0, hornT: 99, role: 'chase', intercept: false });
       this.park(this.units[i]);
     });
     for (let k = 0; k < world.speedTraps.length; k++) this.trapCool.push(0);
@@ -280,6 +288,8 @@ export class Pursuit {
   private sectorName(i: number): string {
     const N = this.world.samples.length;
     const f = (((i - this.world.startIndex) % N) + N) % N / N;
+    // 5D.2: the mountain's own places
+    if (this.world.field) return 'the ' + zoneAtKm((f * this.world.trackLength) / 1000).name.toLowerCase();
     return SECTOR[Math.min(SECTOR.length - 1, Math.floor(f * SECTOR.length))];
   }
 
@@ -292,24 +302,30 @@ export class Pursuit {
   }
 
   /** Put a unit on the circuit `back` metres behind `ref` (or at the pit exit). */
-  private deploy(u: PoliceUnit, ref: RaceCar | null, back: number, lateral = 0): void {
+  private deploy(u: PoliceUnit, ref: RaceCar | null, back: number, lateral = 0, intercept = false): void {
     const S = this.world.samples;
     const N = S.length;
     let i: number;
     if (ref) i = (ref.trackIndex - Math.round(back / 2) + N * 4) % N;
     else i = this.world.pitExitIndex;
-    // keep clear of other cars
+    // keep clear of other cars (an interceptor moves on further ahead, a reinforcement further back)
+    const step = intercept ? 5 : -5;
     for (let tries = 0; tries < 20; tries++) {
       const p = S[i];
-      const busy = this.race.cars.some((c) => !c.gone && Math.hypot(c.s.x - p.x, c.s.z - p.z) < 12) || this.units.some((o) => o !== u && o.active && Math.hypot(o.car.s.x - p.x, o.car.s.z - p.z) < 10);
+      const busy = this.race.cars.some((c) => !c.gone && Math.hypot(c.s.x - p.x, c.s.z - p.z) < 12) || this.units.some((o) => o !== u && o.active && Math.hypot(o.car.s.x - p.x, o.car.s.z - p.z) < 10) || this.inSpan(i);
       if (!busy) break;
-      i = (i - 5 + N) % N;
+      i = (i + step + N) % N;
     }
     const p = S[i];
     const yaw = Math.atan2(p.tx, p.tz);
     const off = lateral || (u.id % 2 === 0 ? 3 : -3);
     u.car.physics.reset(p.x + p.nx * off, p.z + p.nz * off, yaw);
-    const v = Math.min(30, this.race.line.v[i] * 0.8);
+    const v = intercept && ref ? Math.min(this.race.line.v[i] * 0.8, Math.max(12, ref.s.speed * POLICE.interceptPace)) : Math.min(30, this.race.line.v[i] * 0.8);
+    u.intercept = intercept;
+    if (intercept) {
+      u.target = ref;
+      u.role = 'lead';
+    }
     u.car.s.vx = Math.sin(yaw) * v;
     u.car.s.vz = Math.cos(yaw) * v;
     u.car.s.gear = 3;
@@ -326,6 +342,58 @@ export class Pursuit {
     u.car.prev.y = u.car.s.y;
     u.car.prev.z = u.car.s.z;
     u.car.prev.yaw = yaw;
+  }
+
+  /** 5D.2: inside a covered gallery, a rock shelter or on a bridge (no units or roadblocks there) */
+  private inSpan(i: number, pad = 10): boolean {
+    for (const sp of this.world.spans) {
+      const N = this.world.samples.length;
+      const a = (sp.i0 - pad + N) % N;
+      const len = (((sp.i1 - sp.i0) % N) + N) % N + pad * 2;
+      if ((((i - a) % N) + N) % N <= len) return true;
+    }
+    return false;
+  }
+
+  /** 5D.2: is the field's leader far ahead of the next car? (then the police focus on it) */
+  private leaderFar(): RaceCar | null {
+    const race = this.race;
+    const cars = race.cars.filter((c) => !c.gone && !c.finished);
+    if (cars.length < 2) return null;
+    let a: RaceCar | null = null;
+    let b: RaceCar | null = null;
+    for (const c of cars) {
+      if (!a || race.distanceOf(c) > race.distanceOf(a)) {
+        b = a;
+        a = c;
+      } else if (!b || race.distanceOf(c) > race.distanceOf(b)) b = c;
+    }
+    if (!a || !b) return null;
+    const gap = (race.distanceOf(a) - race.distanceOf(b)) * this.world.trackLength;
+    if (!this.humans().includes(a)) return null;
+    return gap > POLICE.leadFocus * this.scale ? a : null;
+  }
+
+  /**
+   * 5D.2: who a unit goes after. The nearest human along the road, but the police share
+   * themselves out (a car already chased by several counts as further away), and a human far
+   * in the lead draws them: they focus on the leader, not the pack.
+   */
+  private pickTarget(u: PoliceUnit, humans: RaceCar[]): RaceCar | null {
+    const lead = this.leaderFar();
+    let best: RaceCar | null = null;
+    let bd = 1e9;
+    for (const h of humans) {
+      if (h.finished && h.isPlayer) continue;
+      const others = this.units.filter((o) => o !== u && o.active && o.target === h).length;
+      let d = Math.abs(this.trackGap(u.car, h)) + others * 45 * this.scale;
+      if (h === lead) d -= 380 * this.scale;
+      if (d < bd) {
+        bd = d;
+        best = h;
+      }
+    }
+    return best;
   }
 
   private locate(c: RaceCar): void {
@@ -415,7 +483,9 @@ export class Pursuit {
       c.physics.step(c.input, dt);
       // written off: stuck, or wandered far off the circuit
       const atTarget = !!u.target && Math.hypot(u.target.s.x - c.s.x, u.target.s.z - c.s.z) < 25;
-      u.slowT = (c.s.speed < POLICE.wreckSpeed || !c.onTrack) && !atTarget ? u.slowT + dt : Math.max(0, u.slowT - dt);
+      // (5D.2: off the road on the mountain, in the snow banks or down a slope, a unit is written
+      // off sooner and replaced on the road)
+      u.slowT = (c.s.speed < POLICE.wreckSpeed || !c.onTrack) && !atTarget ? u.slowT + dt * (!c.onTrack && this.world.field ? 2.5 : 1) : Math.max(0, u.slowT - dt);
       if (u.slowT > POLICE.wreckTime || u.driver.wantRespawn) {
         u.driver.wantRespawn = false;
         this.park(u);
@@ -445,6 +515,11 @@ export class Pursuit {
       this.heat = Math.min(5.99, this.heat + POLICE.heatChase * dt);
       this.chaseTime += dt;
     } else this.heat = Math.max(1, this.heat - POLICE.heatCool * dt * (this.cooldown > 0 ? 0.3 : 1));
+    // 5D.2: the longer the police are out, the more they throw at you; a runaway leader draws more
+    if (this.cooldown <= 0) {
+      this.heat = Math.min(5.99, this.heat + POLICE.heatTime * dt);
+      if (this.leaderFar()) this.heat = Math.min(5.99, this.heat + POLICE.heatLead * dt);
+    }
 
     // units on the road for this level
     const [wantC, wantR, wantU] = POLICE.units[lvl - 1];
@@ -458,19 +533,43 @@ export class Pursuit {
       const activeOfKind = this.units.filter((o) => o.active && o.kind === u.kind).length;
       if (activeOfKind >= (u.kind === 'cruiser' ? wantC : u.kind === 'rammer' ? wantR : wantU) || this.deployT > 0) continue;
       const first = this.units.every((o) => !o.active) && this.chaseTime < 1;
-      const target = this.nearestHuman(u, humans);
+      const target = this.pickTarget(u, humans);
       if (first) this.deploy(u, null, 0);
+      else if (target && this.wantInterceptor(target)) this.sendAhead(u, target);
       else this.deploy(u, target, (POLICE.spawnBehind[0] + this.rand() * (POLICE.spawnBehind[1] - POLICE.spawnBehind[0])) * this.scale);
       this.deployT = 1.3;
-      if (!first && this.radioT > 6) this.radio(`${u.kind === 'rammer' ? 'Heavy unit' : u.kind === 'unmarked' ? 'Unmarked unit' : u.car.name}, joining the pursuit near ${this.sectorName(u.car.trackIndex)}.`);
+      if (!first && !u.intercept && this.radioT > 6) this.radio(`${this.unitName(u)}, joining the pursuit near ${this.sectorName(u.car.trackIndex)}.`);
     }
-    // units that fell hopelessly behind come back closer (out of sight, behind)
+    // 5D.2: units that fell far behind come back: ahead of the target to cut it off, or close
+    // behind it (out of its sight). Before, only a unit far AHEAD was moved (the sign was the
+    // wrong way round), so on the 10 km mountain lap the units dropped a kilometre back and
+    // stayed there, out of the race.
     for (const u of this.units) {
       if (!u.active || !u.target) continue;
-      const gap = this.trackGap(u.car, u.target);
-      if (gap < -420) {
-        this.park(u);
-        u.respawnIn = 0.5;
+      const gap = this.trackGap(u.car, u.target); // + = the target is ahead
+      const behind = gap > POLICE.respawnBehind * this.scale && !u.sees;
+      const passed = gap < -650 * this.scale && !u.intercept;
+      if (!behind && !passed) continue;
+      if (this.wantInterceptor(u.target)) this.sendAhead(u, u.target);
+      else this.deploy(u, u.target, (POLICE.spawnBehind[0] + this.rand() * (POLICE.spawnBehind[1] - POLICE.spawnBehind[0])) * this.scale);
+    }
+    // an interceptor the target has gone past joins the chase like any other unit
+    for (const u of this.units) if (u.intercept && u.active && u.target && this.trackGap(u.car, u.target) > 25) u.intercept = false;
+    // 5D.2: Air One talks the ground units on to the suspect, and sends one ahead to cut them off
+    this.heliCallT -= dt;
+    const air = this.heli;
+    const seen = this.airTarget;
+    if (air.active && air.seesTarget && seen && this.heliCallT <= 0) {
+      this.heliCallT = POLICE.heliCallEvery;
+      const ahead = this.units.some((o) => o.active && o.target === seen && this.trackGap(o.car, seen) < -30 && this.trackGap(o.car, seen) > -500 * this.scale);
+      const spare = this.units.find((o) => o.active && o.target === seen && !o.sees && this.trackGap(o.car, seen) > 160 * this.scale);
+      const kmh = Math.round(seen.s.speed * 3.6);
+      if (!ahead && spare) {
+        this.sendAhead(spare, seen);
+        this.radio(`Air One: suspect doing ${kmh} through ${this.sectorName(seen.trackIndex)}. ${this.unitName(spare)}, get ahead of them at ${this.sectorName(spare.car.trackIndex)} and block.`);
+      } else if (this.radioT > 6) {
+        const near = this.units.filter((o) => o.active && o.target === seen && Math.abs(this.trackGap(o.car, seen)) < 250).length;
+        this.radio(`Air One: eyes on the suspect, ${kmh} through ${this.sectorName(seen.trackIndex)}. ${near ? `${near} unit${near > 1 ? 's' : ''} close behind, stay on them.` : 'No units near, closing the road ahead.'}`);
       }
     }
 
@@ -487,7 +586,8 @@ export class Pursuit {
     }
 
     // roadblocks (Heat 3+) and spike strips (Heat 4+), ahead of the leader
-    if (lvl >= 3 && this.cooldown <= 0) {
+    // (5D.2: on the long mountain lap from Heat 2: a lap there is three times as long)
+    if (lvl >= (this.scale > 1.2 ? 2 : 3) && this.cooldown <= 0) {
       this.roadblockT -= dt;
       if (this.roadblockT <= 0 && !this.obstacles.some((o) => o.group === 'roadblock' && !o.broken)) {
         this.roadblockT = POLICE.roadblockEvery;
@@ -519,6 +619,39 @@ export class Pursuit {
         this.radio(lines[Math.floor(this.rand() * lines.length)]);
       }
     }
+  }
+
+  private heliCallT = 0;
+  private unitName(u: PoliceUnit): string {
+    return u.kind === 'rammer' ? 'SWAT unit' : u.kind === 'unmarked' ? 'Unmarked unit' : u.car.name;
+  }
+  /** 5D.2: does this car need (another) unit waiting for it up the road? */
+  private wantInterceptor(t: RaceCar): boolean {
+    const lvl = Math.max(1, this.level);
+    const have = this.units.filter((o) => o.active && o.intercept && o.target === t).length;
+    const total = this.units.filter((o) => o.active && o.intercept).length;
+    const lead = this.leaderFar();
+    return have < (t === lead ? 2 : 1) && total < POLICE.interceptors[lvl - 1];
+  }
+  /**
+   * 5D.2: put a unit on the road ahead of its target, round a corner or over a crest where it
+   * can't be seen arriving, driving on slowly until the target catches it up.
+   */
+  private sendAhead(u: PoliceUnit, t: RaceCar): void {
+    const S = this.world.samples;
+    const N = S.length;
+    const [a, b] = POLICE.interceptAhead;
+    let pick = (a + this.rand() * (b - a)) * this.scale;
+    for (let k = 0; k < 6; k++) {
+      const d = (a + (k / 5) * (b - a)) * this.scale;
+      const p = S[(t.trackIndex + Math.round(d / 2)) % N];
+      if (this.blocked(t.s.x, t.s.z, p.x, p.z) || Math.hypot(p.x - t.s.x, p.z - t.s.z) > POLICE.sightRange) {
+        pick = d;
+        break;
+      }
+    }
+    this.deploy(u, t, -pick, 0, true);
+    if (this.radioT > 5) this.radio(`${this.unitName(u)}, moving into position ahead of the suspect, ${this.sectorName(u.car.trackIndex)}.`);
   }
 
   // ── 4F: the roadblock's gap (from its two cruisers): where it is, and which side ──
@@ -647,7 +780,7 @@ export class Pursuit {
     const c = u.car;
     if (u.aggroT > 0) u.aggroT -= dt;
     else u.aggro = null;
-    if (!u.target || this.time % 1 < dt) u.target = u.aggro ?? this.nearestHuman(u, this.humans());
+    if (!u.target || (!u.intercept && this.time % 1 < dt)) u.target = u.aggro ?? this.pickTarget(u, this.humans());
     const t = u.target;
     const patrol = this.cooldown > 0 || !t || t.finished;
     // 4F: nobody has eyes on the target: they search at a careful pace along the circuit
@@ -659,7 +792,11 @@ export class Pursuit {
     }
     const gap = t ? this.trackGap(c, t) : 0; // + = target ahead
     // base: follow the circuit; pace depends on how far behind the target the unit is
-    u.driver.level.grip = patrol ? 0.66 : gap > 80 ? POLICE.catchUpGrip : POLICE.chaseGrip;
+    // (5D.2: on the mountain a little more margin: the narrow road and the drops punish a unit
+    // that runs wide, and it was ending up off the road and written off)
+    const mk = this.world.field ? 0.88 : 1;
+    u.driver.level.grip = (patrol ? 0.66 : gap > 80 ? POLICE.catchUpGrip : POLICE.chaseGrip) * mk;
+    u.driver.gripCap = POLICE.catchUpGrip * mk;
     u.driver.update(c, this.trafficFor(c), dt, 99, 0);
     if (patrol || !t) {
       c.input.throttle = Math.min(c.input.throttle, 0.7);
@@ -671,6 +808,16 @@ export class Pursuit {
     const dz = ts.z - s.z;
     const dist = Math.hypot(dx, dz);
     if (dist > POLICE.engageRange || !t.onTrack) {
+      // 5D.2: a unit up the road from its target (sent ahead, or just in front when it joined)
+      // waits for it: it rolls on slowly in its lane until the target comes up behind it
+      if (gap < -25) {
+        const want = Math.max(12, ts.speed * (u.intercept ? POLICE.interceptPace : 0.6));
+        if (s.speed > want) {
+          c.input.throttle = 0;
+          c.input.brake = Math.max(c.input.brake, clamp((s.speed - want) / 8, 0, 0.6));
+        } else c.input.throttle = Math.min(c.input.throttle, 0.55);
+        return;
+      }
       // closing in: never ease off on the straights
       if (gap > 30 && c.input.brake === 0) c.input.throttle = 1;
       return;
@@ -764,7 +911,7 @@ export class Pursuit {
   private rebuildPseudo(): void {
     this.pseudo.length = 0;
     for (const o of this.obstacles) {
-      if (o.broken || o.group === 'spikes' || o.kind === 'cone') continue;
+      if (o.broken || o.group === 'spikes' || o.kind === 'cone' || o.kind === 'barricade') continue;
       const hit = this.world.nearestTrack(o.x, o.z);
       if (!hit) continue;
       const s = { x: o.x, z: o.z, speed: 0, yaw: 0, vx: 0, vz: 0 } as unknown as RaceCar['s'];
@@ -850,55 +997,105 @@ export class Pursuit {
   }
 
   /** Two cruisers and concrete barriers across the circuit, with one gap. */
+  /**
+   * 5D.2: a place for a roadblock at least `from` metres up the road: straight enough, with
+   * `roadblockSight` metres of road before it in clear view (no crest, no blind bend in the way),
+   * and never in a covered gallery, on a bridge or in a sakura tunnel. -1 if none in reach.
+   */
+  roadblockSite(from: number, reach = 420): number {
+    const W = this.world;
+    const S = W.samples;
+    const N = S.length;
+    const sp = 2; // m between samples
+    const sight = POLICE.roadblockSight;
+    const back = Math.round(sight / sp);
+    const lapKm = W.trackLength / 1000;
+    for (let d = 0; d <= reach * this.scale; d += 8) {
+      const i = (from + Math.round(d / sp)) % N;
+      if (Math.abs(S[i].curv) > 1 / 170 || this.inSpan(i, 20)) continue;
+      if (W.field) {
+        const km = ((((i - W.startIndex) % N) + N) % N) * sp / 1000;
+        if (SAKURA_TUNNELS.some((t) => km > t.from - 0.06 && km < t.to + 0.06) || km > lapKm - 0.05 || km < 0.05) continue;
+      }
+      // the approach: gentle bends only, and the road surface never rises above the line of sight
+      let ok = true;
+      const eye = S[(i - back + N) % N];
+      for (let k = back; k > 0 && ok; k -= 3) {
+        const q = S[(i - k + N) % N];
+        if (Math.abs(q.curv) > 1 / 95) ok = false;
+        const u = (back - k) / back;
+        const lineY = eye.y + 1.2 + (S[i].y + 1.0 - eye.y - 1.2) * u;
+        if (q.y > lineY + 0.05) ok = false;
+      }
+      // and the far ends of the approach can see each other across the ground
+      if (ok && this.blocked(eye.x, eye.z, S[i].x, S[i].z)) ok = false;
+      if (ok) return i;
+    }
+    return -1;
+  }
+
+  /**
+   * 5D.2: the roadblock: two SWAT vans parked nose to nose at an angle across the road, lights
+   * going, with a wooden barricade in the gap between their noses. The vans and the concrete
+   * beyond them stop a car dead; the barricade smashes: the way through. At Heat 4+ a spike strip
+   * lies across the approach to the gap.
+   */
   placeRoadblock(target: RaceCar, ahead?: number): boolean {
     const S = this.world.samples;
     const N = S.length;
     const d = ahead ?? (POLICE.roadblockAhead[0] + this.rand() * (POLICE.roadblockAhead[1] - POLICE.roadblockAhead[0])) * this.scale;
-    let i = (target.trackIndex + Math.round(d / 2)) % N;
-    // on a reasonably straight bit, so it can be seen in time
-    for (let k = 0; k < 40 && Math.abs(S[i].curv) > 1 / 180; k++) i = (i + 2) % N;
+    const i = this.roadblockSite((target.trackIndex + Math.round(d / 2)) % N);
+    if (i < 0) return false;
     const p = S[i];
-    const reach = this.world.halfWidth + 1.4 + 4.5 + 4; // across the run-off and onto the grass
+    const hw = this.world.halfWidth;
+    const reach = hw + 1.4 + 4.5 + 4; // across the run-off and onto the grass
     const lvl = this.level;
-    const gapW = lvl >= 5 ? 4.4 : 5.2; // 4F: tighter at Heat 5
-    const gapC = (this.rand() - 0.5) * (this.world.halfWidth * 2 - gapW - 2);
-    // pieces from one side to the other, skipping the gap
-    const across = (o: number) => [p.x + p.nx * o, p.z + p.nz * o] as const;
-    const pieces: [ObstacleKind, number, number][] = []; // kind, centre offset, half length
+    const gapW = lvl >= 5 ? 5.0 : 5.6;
+    // the gap where the target is heading, more or less
+    const gapC = clamp(target.trackOffset * 0.6 + (this.rand() - 0.5) * 2.5, -Math.max(0, hw - gapW / 2 - 3.6), Math.max(0, hw - gapW / 2 - 3.6));
     const gapL = gapC - gapW / 2;
     const gapR = gapC + gapW / 2;
-    // a cruiser parked across the road either side of the gap, concrete out to the edges
-    const fill = (a: number, b: number) => {
+    const at = (o: number, f = 0) => [p.x + p.nx * o + p.tx * f, p.z + p.nz * o + p.tz * f] as const;
+    // the vans: 6.4 m long, each turned 35° from straight across the road, its nose at the gap
+    const VL = 3.2;
+    const ang = (35 * Math.PI) / 180;
+    for (const side of [-1, 1]) {
+      // long axis: across the road (away from the gap), swung back towards the oncoming cars
+      const ux = p.nx * side * Math.cos(ang) - p.tx * Math.sin(ang);
+      const uz = p.nz * side * Math.cos(ang) - p.tz * Math.sin(ang);
+      // (the nose's corners reach about 0.7 m in towards the gap at this angle)
+      const edge = side < 0 ? gapL - 0.7 : gapR + 0.7;
+      // the nose sits at the gap's edge; the van's centre is half its length back along the axis
+      const nx = p.x + p.nx * edge;
+      const nz = p.z + p.nz * edge;
+      const cx = nx + ux * VL;
+      const cz = nz + uz * VL;
+      // its axis points from the centre to the nose (the renderer faces the van that way)
+      this.newObstacle('blockCar', 'roadblock', cx, cz, -ux, -uz, VL, 1.15, POLICE.roadblockLife);
+    }
+    // concrete out to the edges beyond the vans' tails
+    const tail = VL * 2 * Math.cos(ang) + 1.1;
+    for (const [a, b] of [[-reach, gapL - tail], [gapR + tail, reach]]) {
       for (let o = a; o < b - 0.3; ) {
         const len = Math.min(3, b - o);
-        pieces.push(['jersey', o + len / 2, len / 2]);
+        const [x, z] = at(o + len / 2, -VL * 2 * Math.sin(ang) * 0.5);
+        this.newObstacle('jersey', 'roadblock', x, z, p.nx, p.nz, len / 2, 0.32, POLICE.roadblockLife);
         o += len + 0.04;
       }
-    };
-    pieces.push(['blockCar', gapL - 2.45, 2.4]);
-    pieces.push(['blockCar', gapR + 2.45, 2.4]);
-    fill(-reach, gapL - 4.9);
-    fill(gapR + 4.9, reach);
-    // 4F: from Heat 4 the wider side is sawhorses, not concrete: a second way through, if you
-    // don't mind smashing it (it slows you and raises the Heat)
-    if (lvl >= 4) {
-      const wideLeft = gapL - 4.9 + reach > reach - (gapR + 4.9);
-      for (let k = pieces.length - 1; k >= 0; k--) {
-        const pc = pieces[k];
-        if (pc[0] !== 'jersey') continue;
-        const onWide = wideLeft ? pc[1] < gapL : pc[1] > gapR;
-        const onRoad = Math.abs(pc[1]) < this.world.halfWidth + 0.5;
-        if (!onWide || !onRoad) continue;
-        // a run of sawhorses over the same stretch
-        const n = Math.max(1, Math.ceil((pc[2] * 2) / 1.9));
-        const step = (pc[2] * 2) / n;
-        pieces.splice(k, 1);
-        for (let i = 0; i < n; i++) pieces.push(['saw', pc[1] - pc[2] + step * (i + 0.5), Math.min(0.95, step / 2)]);
-      }
     }
-    for (const [kind, off, hl] of pieces) {
-      const [x, z] = across(off);
-      this.newObstacle(kind, 'roadblock', x, z, p.nx, p.nz, hl, kind === 'blockCar' ? 1.05 : kind === 'saw' ? 0.25 : 0.32, POLICE.roadblockLife);
+    // the barricade: as many 2 m sections as fill the gap
+    const n = Math.max(2, Math.round(gapW / 2));
+    const w = gapW / n;
+    for (let k = 0; k < n; k++) {
+      const [x, z] = at(gapL + w * (k + 0.5), 0.3);
+      this.newObstacle('barricade', 'roadblock', x, z, p.nx, p.nz, w / 2, 0.45, POLICE.roadblockLife);
+    }
+    // 5D.2: Heat 4+: spikes across the approach to the gap
+    if (lvl >= 4) {
+      const back = POLICE.comboSpikeBack[0] + this.rand() * (POLICE.comboSpikeBack[1] - POLICE.comboSpikeBack[0]);
+      const q = S[(i - Math.round(back / 2) + N) % N];
+      const off = clamp(gapC, -(hw - POLICE.spikeLength / 2), hw - POLICE.spikeLength / 2);
+      this.newObstacle('spikes', 'spikes', q.x + q.nx * off, q.z + q.nz * off, q.nx, q.nz, POLICE.spikeLength / 2, 0.3, POLICE.roadblockLife);
     }
     this.rebuildPseudo();
     return true;
@@ -1015,13 +1212,23 @@ export class Pursuit {
         o.vx = s.vx * (o.kind === 'cone' ? 0.9 : 0.6) + nx * -2;
         o.vz = s.vz * (o.kind === 'cone' ? 0.9 : 0.6) + nz * -2;
         if (!remote) {
-          const slow = o.kind === 'cone' ? 0.995 : o.kind === 'saw' ? 0.96 : 0.92;
+          const slow = o.kind === 'cone' ? 0.995 : o.kind === 'saw' ? 0.96 : o.kind === 'barricade' ? POLICE.barricadeSlow : 0.92;
           s.vx *= slow;
           s.vz *= slow;
+          // 5D.2: smashing the roadblock's barricade is a real knock (the camera, the pad and the sound feel it)
+          if (o.kind === 'barricade') s.impacts.push({ x: qx, y: s.y + 0.5, z: qz, nx, nz, strength: POLICE.barricadeHit + impact * 0.08 });
+        }
+        // the rest of a barricade goes with it: one section smashed takes the one beside it
+        if (o.kind === 'barricade') for (const q of this.obstacles) if (q !== o && q.kind === 'barricade' && !q.broken && Math.hypot(q.x - o.x, q.z - o.z) < o.hl * 2 + 0.6) {
+          q.broken = true;
+          q.brokenAt = this.time;
+          q.vx = s.vx * 0.45 + (q.x - o.x) * 2;
+          q.vz = s.vz * 0.45 + (q.z - o.z) * 2;
         }
         this.events.push({ type: 'smash', kind: o.kind, mine });
         if (mine && o.kind !== 'cone') this.addHeat(POLICE.heatBarrier);
-        if (mine && o.group === 'roadblock') this.hitBlockT = 3;
+        // (5D.2: smashing through the barricade is the way through: it still earns the bounty)
+        if (mine && o.group === 'roadblock' && o.kind !== 'barricade') this.hitBlockT = 3;
         return true;
       }
       if (remote) return false;
@@ -1031,15 +1238,18 @@ export class Pursuit {
       s.x += nx * pen;
       s.z += nz * pen;
       if (vn < 0) {
-        const e = o.solid ? 0.25 : 0.1;
+        // (5D.2: a parked van is a dead stop: little bounce, and you don't slide along it)
+        const van = o.kind === 'blockCar';
+        const e = van ? 0.1 : o.solid ? 0.25 : 0.1;
         s.vx -= (1 + e) * vn * nx;
         s.vz -= (1 + e) * vn * nz;
         // scrub some speed along the barrier
         const tx = -nz;
         const tz = nx;
         const vt = s.vx * tx + s.vz * tz;
-        s.vx -= tx * vt * 0.18;
-        s.vz -= tz * vt * 0.18;
+        const scrub = van ? Math.min(0.85, 0.3 + impact * 0.04) : 0.18;
+        s.vx -= tx * vt * scrub;
+        s.vz -= tz * vt * scrub;
         if (impact > 1) s.impacts.push({ x: qx, y: s.y + 0.4, z: qz, nx, nz, strength: impact * (o.solid ? 1 : 0.5) });
       }
     }
@@ -1422,7 +1632,9 @@ export class Pursuit {
   // ── Online: the host's view of police, packed small ──
   pack(packCar: (s: RaceCar['s']) => NetCar): unknown {
     const units = this.units.map((u) => (u.active ? packCar(u.car.s) : 0));
-    const obs = this.obstacles.filter((o) => o.group !== 'zone').map((o) => [['jersey', 'blockCar', 'spikes'].indexOf(o.kind), Math.round(o.x * 10) / 10, Math.round(o.z * 10) / 10, Math.round(o.ax * 1000) / 1000, Math.round(o.az * 1000) / 1000, Math.round(o.hl * 100) / 100, o.id, o.lapLong ? 1 : 0]);
+    // 5D.2: the kinds by index (the saw horses were missing from this list, so guests never saw
+    // them); and whether each piece is broken, with its debris velocity: the host decides
+    const obs = this.obstacles.filter((o) => o.group !== 'zone').map((o) => [NET_KINDS.indexOf(o.kind), Math.round(o.x * 10) / 10, Math.round(o.z * 10) / 10, Math.round(o.ax * 1000) / 1000, Math.round(o.az * 1000) / 1000, Math.round(o.hl * 100) / 100, o.id, o.lapLong ? 1 : 0, o.broken ? 1 : 0, Math.round(o.vx * 10) / 10, Math.round(o.vz * 10) / 10]);
     let zoneBroken = '';
     for (const o of this.obstacles) if (o.group === 'zone') zoneBroken += o.broken ? '1' : '0';
     const air = this.air.pack();
@@ -1501,12 +1713,27 @@ export class Pursuit {
       for (const e of o.o.slice(0, 40)) {
         if (!Array.isArray(e) || e.length < 7 || e.some((v) => typeof v !== 'number' || !Number.isFinite(v))) continue;
         const [ki, x, z, ax, az, hl, id] = e as number[];
-        const kind = (['jersey', 'blockCar', 'spikes', 'saw'] as ObstacleKind[])[ki];
-        if (!kind || Math.abs(x) > 5000 || Math.abs(z) > 5000) continue;
+        const kind = NET_KINDS[ki];
+        if (!kind || Math.abs(x) > 6000 || Math.abs(z) > 6000) continue;
         const nid = 100000 + id;
         keep.add(nid);
-        if (this.obstacles.some((ob) => ob.id === nid)) continue;
-        const ob = this.newObstacle(kind, kind === 'spikes' ? 'spikes' : 'roadblock', x, z, ax, az, clamp(hl, 0.1, 6), kind === 'blockCar' ? 1.05 : kind === 'spikes' ? 0.3 : kind === 'saw' ? 0.25 : 0.32, 1e9);
+        const have = this.obstacles.find((ob) => ob.id === nid);
+        if (have) {
+          // the host broke it: break it here too (unless it already broke here)
+          if (e.length > 10 && e[8] === 1 && !have.broken) {
+            have.broken = true;
+            have.brokenAt = this.time;
+            have.vx = clamp(e[9], -90, 90);
+            have.vz = clamp(e[10], -90, 90);
+            this.rebuildPseudo();
+          }
+          continue;
+        }
+        const ob = this.newObstacle(kind, kind === 'spikes' ? 'spikes' : 'roadblock', x, z, ax, az, clamp(hl, 0.1, 6), kind === 'blockCar' ? 1.15 : kind === 'spikes' ? 0.3 : kind === 'saw' ? 0.25 : kind === 'barricade' ? 0.45 : 0.32, 1e9);
+        if (e.length > 10 && e[8] === 1) {
+          ob.broken = true;
+          ob.brokenAt = this.time - 5;
+        }
         ob.id = nid;
         if (e.length > 7 && e[7] === 1) ob.lapLong = true;
         this.obstacleId--;

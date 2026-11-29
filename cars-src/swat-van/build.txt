@@ -1,0 +1,5 @@
+SWAT Police Van ("SWAT Police Van" by Zack_Hawley, CC BY 4.0): the heavy police unit and the roadblock vans.
+  blender -b --python tools/car-import/prep-gltf.py -- <swat_police_van>/scene.gltf out/swat.blend --scale 1 \
+    --cfg '{"wheel":{"tyre":"Wheels"},"lightbarMinZ":2.6,"lightbarMat":"^Small_Detail$","front":-1}'
+  blender -b out/swat.blend --python tools/car-import/convert.py -- out/swat-van --rules cars-src/swat-van/rules.json --textures <swat_police_van>/textures
+  cp cars-src/swat-van/car.json out/swat-van/ && node tools/car-import/pack.mjs out/swat-van --tex 512

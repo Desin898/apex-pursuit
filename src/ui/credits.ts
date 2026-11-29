@@ -32,6 +32,16 @@ export const CREDITS: { what: string; line: string; url: string }[] = [
     url: 'https://sketchfab.com/3d-models/eurocopter-ec135-politia-high-poly-02373bff3f7f48bf8649805455fe4260',
   },
   {
+    what: 'Police: SWAT van (the heavy unit and the roadblocks)',
+    line: 'This work is based on "SWAT Police Van" (https://sketchfab.com/3d-models/swat-police-van-5b9076973cda47e98609640d745bb8ce) by Zack_Hawley (https://sketchfab.com/Zack_Hawley) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
+    url: 'https://sketchfab.com/3d-models/swat-police-van-5b9076973cda47e98609640d745bb8ce',
+  },
+  {
+    what: 'Police: the roadblock barricade',
+    line: 'This work is based on "Road Block" (https://sketchfab.com/3d-models/road-block-9fc33afcae1945939dff5286580dbb6c) by Louis (https://sketchfab.com/LinkBA) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
+    url: 'https://sketchfab.com/3d-models/road-block-9fc33afcae1945939dff5286580dbb6c',
+  },
+  {
     what: 'Hanagiri village: the pagoda-roof house',
     line: 'Based on "China_HOUSE_beta" (USDZ), supplied by the game\'s author. The original creator and licence are still to be confirmed and will be credited here.',
     url: '',

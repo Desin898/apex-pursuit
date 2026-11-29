@@ -10,6 +10,7 @@
 // Car space: origin on the ground under the centre of gravity, +Z forward, +Y up, +X left.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { conformGroundCards, groundCardGeometry, tyreShadeTexture } from './groundCards';
 import { addSnowLayer } from './carSnow';
 import { mainOnly } from '../core/layers';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -818,6 +819,27 @@ export interface CarKit {
 }
 export type CarKitBuilder = (m: KitMats) => CarKit;
 
+/**
+ * 5D.2: the inside of a rim's barrel is deep in the wheel, shaded by the tyre, the arch and the
+ * car: a double-sided rim lit its inner faces (seen from behind) like the outer face, so at dusk
+ * and at night the barrels looked lit from inside. Faces seen from behind get only a little of
+ * the light, and the reflections fall off in the same way.
+ */
+export function rimCavity(m: THREE.MeshStandardMaterial): void {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `if (!gl_FrontFacing) outgoingLight *= 0.22;
+      #include <opaque_fragment>`,
+    );
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => key() + '|rim-cavity';
+  m.needsUpdate = true;
+}
+
 export class PhantomX1 {
   /** Place this in the scene; move/rotate it with the car's ground pose (x, y, z, yaw). */
   readonly root = Object.assign(new THREE.Group(), { userData: { noBake: true } });
@@ -841,6 +863,9 @@ export class PhantomX1 {
   private flames: THREE.Mesh[] = [];
   private flameMat: THREE.ShaderMaterial;
   private shadowBlob: THREE.Mesh;
+  /** 5D.2: the dark shade right round each tyre's contact patch (so the car looks planted) */
+  private wheelShade: THREE.Mesh[] = [];
+  private wheelShadeMat = new THREE.MeshBasicMaterial({ map: tyreShadeTexture(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 });
   private flameLevel = 0;
   private rimMat: THREE.MeshStandardMaterial;
   private caliperMat: THREE.MeshStandardMaterial;
@@ -903,6 +928,7 @@ export class PhantomX1 {
     this.tailMat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff1508, emissiveIntensity: 2.2 });
     this.reverseMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 0 });
     this.rimMat = (M.rim as THREE.MeshStandardMaterial).clone();
+    rimCavity(this.rimMat);
     this.caliperMat = M.caliper.clone();
     const kit = build ? build({ paint: this.paint, tail: this.tailMat, reverse: this.reverseMat, rim: this.rimMat, caliper: this.caliperMat }) : null;
     this.kit = kit;
@@ -1029,6 +1055,14 @@ export class PhantomX1 {
     for (let i = 0; i < 4 && i < this.wheels.length; i++) {
       this.wheelXs[i] = this.wheels[i].x;
       this.wheelZs[i] = this.wheels[i].z;
+      const w = this.wheels[i];
+      const k = w.r / 0.34;
+      const shade = new THREE.Mesh(new THREE.PlaneGeometry(0.5 * k, 1.05 * k).rotateX(-Math.PI / 2), this.wheelShadeMat);
+      shade.position.set(w.pivot.position.x, 0.012, w.pivot.position.z);
+      shade.renderOrder = 3;
+      this.root.add(shade);
+      mainOnly(shade);
+      this.wheelShade.push(shade);
     }
 
     // Soft contact shadow so the car stays grounded even with shadow maps off
@@ -1056,9 +1090,8 @@ export class PhantomX1 {
     // Night light cards: additive decals lying on the road, faded in by setNight()
     const lightTex = lightTextures();
     const card = (w: number, l: number, z0: number, mat: THREE.MeshBasicMaterial) => {
-      const g = new THREE.PlaneGeometry(w, l);
-      g.rotateX(-Math.PI / 2);
-      g.translate(0, 0, z0 + l / 2);
+      // 5D.2: a grid laid on the ground each frame (groundCards.ts), not a flat plane on the car
+      const g = groundCardGeometry(w, l, 0, z0, l > 10 ? 4 : 2, l > 10 ? 14 : 2);
       const m = new THREE.Mesh(g, mat);
       m.renderOrder = 6;
       this.lightCards.add(m);
@@ -1244,6 +1277,15 @@ export class PhantomX1 {
       const w = this.wheels[i];
       w.pivot.position.y = L.wheelY[i] + w.r;
       if (i < 2) w.pivot.rotation.y = s.steerAngle;
+      const sh = this.wheelShade[i];
+      if (sh) {
+        // on the ground under this wheel (the frame's plane is fitted through all four contacts)
+        const plane = this.frame.y + this.wheelZs[i] * this.frame.pitch + this.wheelXs[i] * this.frame.roll;
+        sh.position.y = s.wheelGround[i] - plane + 0.012;
+        sh.rotation.y = i < 2 ? s.steerAngle : 0;
+        sh.visible = L.wheelY[i] < 0.3;
+        sh.scale.setScalar(1 + Math.max(0, L.wheelY[i]) * 2);
+      }
       // (a bigger wheel turns a little slower for the same road speed)
       w.spin.rotation.x = w.dir * s.wheelRot[i] * (V.wheelRadius / w.r);
     }
@@ -1272,10 +1314,11 @@ export class PhantomX1 {
     const h = Math.max(0, pose.y - ground);
     const sm = this.shadowBlob.material as THREE.MeshBasicMaterial;
     sm.opacity = 0.55 * clamp(1 - h / 5, 0, 1);
+    this.wheelShadeMat.opacity = 0.78 * clamp(1 - h / 0.8, 0, 1);
     this.shadowBlob.position.y = ground - base + 0.03;
     this.shadowBlob.scale.setScalar(1 + h * 0.08);
     if (this.lightCards.visible) {
-      this.lightCards.position.y = ground - base + 0.04;
+      conformGroundCards(this.lightCards, 0.04);
       const k = this.nightK * clamp(1 - h / 3, 0, 1);
       const tail = braking || s.handbrake ? 0.45 : 0.15;
       this.tailGlowMat.color.setRGB(tail * k, 0.05 * k, 0.03 * k);
