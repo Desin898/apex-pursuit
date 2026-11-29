@@ -47,6 +47,7 @@ const entry = {
   tune: car.tune ?? {},
   set: car.set ?? {},
   sound: car.sound,
+  role: car.role, // 5D.1: 'police' cars drive for the police and stay out of car select
   editions: car.editions ?? [],
   meta: { wheels: meta.wheels, steer: meta.steer, ...(car.meta ?? {}) },
   lod0: optimise('lod0.glb'),

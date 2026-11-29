@@ -17,6 +17,7 @@
 // speed up, banks into turns, flares to slow and sways a little in wind and rain.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { heliModel } from './ImportedCars';
 import { groundHeight } from '../world/ground';
 import { mainOnly } from '../core/layers';
 import { mergeByMaterial } from '../core/merge';
@@ -297,6 +298,8 @@ export class Helicopter {
   private aF = 0;
   private aL = 0;
   private fresh = true;
+  /** 5D.1: the EC135 from the pack has taken over from the house airframe */
+  private packed = false;
   /** world position of the searchlight lamp, updated every frame */
   readonly lampPos = new THREE.Vector3();
 
@@ -579,6 +582,51 @@ export class Helicopter {
    * to the ground (0..1, turns the landing light on); night 0..1; `spotOn`: the real light is in
    * the scene.
    */
+  /**
+   * 5D.1: the pack's EC135 in place of the house airframe: its body, its rotor on our rotor hub
+   * and its fenestron on our tail rotor. The lights, the searchlight and the blur discs stay.
+   */
+  private usePack(): void {
+    const h = heliModel();
+    if (!h) return;
+    this.packed = true;
+    const keep = new Set<THREE.Object3D>([this.rotor, this.tailRotor, this.disc, this.tailDisc]);
+    const lights = new Set<THREE.Material>([this.beacon, this.strobe, this.flashR, this.flashB, this.landing, this.lampMat]);
+    for (const o of this.body.children) {
+      const m = o as THREE.Mesh;
+      if (keep.has(o) || !m.isMesh) continue;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (mats.some((x) => lights.has(x))) continue;
+      m.visible = false;
+    }
+    const g = h.group.clone(true);
+    // our rotor hub sits 2.06 m above the body's origin, on its axis
+    const off = new THREE.Vector3(-h.rotor[0], this.rotor.position.y - h.rotor[1], -h.rotor[2]);
+    const body = g.getObjectByName('body');
+    const rotor = g.getObjectByName('rotor');
+    const tail = g.getObjectByName('tail');
+    if (body) {
+      body.position.add(off);
+      body.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
+      });
+      this.body.add(body);
+    }
+    if (rotor) {
+      this.rotor.clear();
+      rotor.position.set(0, 0, 0);
+      this.rotor.position.set(0, this.rotor.position.y, 0);
+      this.rotor.add(rotor);
+    }
+    if (tail) {
+      this.tailRotor.clear();
+      tail.position.set(0, 0, 0);
+      this.tailRotor.position.set(h.tail[0] + off.x, h.tail[1] + off.y, h.tail[2] + off.z);
+      this.tailDisc.position.copy(this.tailRotor.position);
+      this.tailRotor.add(tail);
+    }
+  }
+
   update(x: number, y: number, z: number, yaw: number, vx: number, vz: number, lx: number, lz: number, time: number, dt: number, night: number, active: boolean, spotOn: boolean, low = 0, cam?: THREE.Vector3): void {
     this.root.visible = active;
     const show = Math.max(night, this.haze * 0.7);
@@ -621,6 +669,7 @@ export class Helicopter {
     this.body.rotation.set(this.pitch + Math.sin(time * 1.7) * g * 0.6, this.sway + Math.sin(time * 0.6) * 0.02, this.roll + Math.sin(time * 1.1 + 1.3) * g, 'YXZ');
     this.body.position.y = Math.sin(time * 0.9) * (0.15 + this.gust * 0.25);
     // ── rotors: faint blades at a calm on-screen rate (no strobing) over the blur disc ──
+    if (!this.packed) this.usePack();
     this.rotor.rotation.y += dt * 4.3;
     this.disc.rotation.y += dt * 1.7;
     this.tailRotor.rotation.x += dt * 6.5;

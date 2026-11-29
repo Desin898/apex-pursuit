@@ -15,6 +15,7 @@
 // stream runs (and the waterfall is only half frozen). Switching is one flag: nothing is left over.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { buildChinaHouses, CHINA_HOUSE, type HousePlace } from './chinaHouse';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from '../../core/math';
 import { mainOnly } from '../../core/layers';
@@ -306,6 +307,9 @@ export function buildLandmarks(ctx: DressingContext): Landmarks {
   const wp = (x: number, z: number, yaw: number, lx: number, lz: number) => ({ x: x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z: z - lx * Math.sin(yaw) + lz * Math.cos(yaw) });
 
   // ── The village houses ──────────────────────────────────────────────────────
+  const china: HousePlace[] = [];
+  // about half the single-storey houses, picked by position (the same ones every time)
+  const chinaPick = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 < 0.5;
   const shrine = world.decor.find((d) => d.kind === 'shrine');
   for (const b of world.buildings) {
     if (b.kind !== 'hut') continue;
@@ -320,6 +324,13 @@ export function buildLandmarks(ctx: DressingContext): Landmarks {
     const base = y0 - 0.3;
     const fy = base + found;
     const tint = 0.88 + rand() * 0.2;
+    // 5D.1: some of the single-storey houses are the China house model, on a stone footing
+    if (!two && chinaPick(b.x, b.z)) {
+      const sc = Math.min(1.9, Math.max(1.15, Math.min(w / CHINA_HOUSE.w, d / CHINA_HOUSE.d) * 1.05));
+      B.stone.add(box, at(x, base + found / 2, z, yaw, 0, 0, 0, CHINA_HOUSE.w * sc + 0.6, found, CHINA_HOUSE.d * sc + 0.6), 0xffffff, 1.6);
+      china.push({ x, y: fy, z, yaw, s: sc });
+      continue;
+    }
     // stone footing, dark boarding below, lime plaster above, posts and beams over it
     B.stone.add(box, at(x, base + found / 2, z, yaw, 0, 0, 0, w + 0.5, found, d + 0.5), 0xffffff, 1.6);
     B.timber.add(box, at(x, fy + 0.55, z, yaw, 0, 0, 0, w + 0.06, 1.1, d + 0.06), new THREE.Color(tint, tint, tint), 2.4);
@@ -923,7 +934,7 @@ export function buildLandmarks(ctx: DressingContext): Landmarks {
   }
 
   // ── Build the meshes ────────────────────────────────────────────────────────
-  let tris = 0;
+  let tris = buildChinaHouses(scene, china);
   const add = (b: TexBucket, mat: THREE.Material, name: string, shadow = true): THREE.Mesh | null => {
     const m = b.mesh(mat, name, shadow);
     if (m) {

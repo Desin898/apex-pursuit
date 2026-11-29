@@ -60,8 +60,8 @@ interface Species {
   crown: number;
 }
 
-type PackPart = { pos: number[]; nor: number[]; uv: number[]; idx: number[]; min: number[]; max: number[] };
-function partGeo(bin: Uint8Array, p: PackPart): THREE.BufferGeometry {
+export type PackPart = { pos: number[]; nor: number[]; uv: number[]; idx: number[]; min: number[]; max: number[] };
+export function partGeo(bin: Uint8Array, p: PackPart): THREE.BufferGeometry {
   const buf = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
   const f = (o: number[]) => new Float32Array(buf, o[0], o[1]);
   const g = new THREE.BufferGeometry();
@@ -75,7 +75,7 @@ function partGeo(bin: Uint8Array, p: PackPart): THREE.BufferGeometry {
 
 let pending = 0;
 const waiters: (() => void)[] = [];
-function tex(url: string, srgb = true): THREE.Texture {
+export function tex(url: string, srgb = true): THREE.Texture {
   pending++;
   const t = new THREE.TextureLoader().load(url, () => {
     if (--pending === 0) for (const w of waiters.splice(0)) w();

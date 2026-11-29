@@ -28,6 +28,8 @@ interface PackWheel {
   width: number;
 }
 interface PackEntry extends ImportedCarInfo {
+  /** 5D.1: 'police': a patrol car for the police units (not in car select) */
+  role?: string;
   lod0: string; // base64 .glb
   lodm?: string; // 4.6: middle distance
   lod1?: string;
@@ -56,6 +58,17 @@ interface LoadedModel {
 
 const models = new Map<string, LoadedModel>();
 
+// 5D.1: the police helicopter from the pack: its body, rotor and tail rotor, and the hubs
+interface HeliMeta {
+  rotor: [number, number, number];
+  tail: [number, number, number];
+}
+let heli: { group: THREE.Group; rotor: [number, number, number]; tail: [number, number, number] } | null = null;
+/** The pack's helicopter, if it has one (parts named body, rotor and tail; metres, +z forward). */
+export function heliModel(): typeof heli {
+  return heli;
+}
+
 function packEntries(): PackEntry[] {
   const list = (window as unknown as { __APEX_CARS__?: unknown }).__APEX_CARS__;
   if (!Array.isArray(list)) return [];
@@ -66,7 +79,7 @@ function packEntries(): PackEntry[] {
 
 /** Put the pack's cars in the catalogue (car select, garage, online). Synchronous; call first. */
 export function registerImportedCars(): void {
-  for (const e of packEntries()) registerImportedCar(e);
+  for (const e of packEntries()) if (e.role !== 'police') registerImportedCar(e);
 }
 
 function decode(b64: string): ArrayBuffer {
@@ -89,7 +102,12 @@ export async function loadImportedCars(onProgress?: (name: string) => void): Pro
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   for (const e of entries) {
-    if (!CAR_MODELS.some((m) => m.id === e.id) || models.has(e.id)) continue;
+    // 5D.1: the police helicopter rides in the pack too
+    if (e.role === 'heli') {
+      if (!heli) heli = await parse(loader, e.lod0).then((g) => ({ group: g, rotor: (e.meta as unknown as HeliMeta).rotor, tail: (e.meta as unknown as HeliMeta).tail })).catch(() => null);
+      continue;
+    }
+    if ((e.role !== 'police' && !CAR_MODELS.some((m) => m.id === e.id)) || models.has(e.id)) continue;
     onProgress?.(e.name);
     try {
       const lod0 = await parse(loader, e.lod0);
@@ -197,7 +215,11 @@ function texturedSlots(id: string, src: Record<string, THREE.MeshStandardMateria
     grille: new THREE.MeshStandardMaterial({ color: 0x0c0c0d, metalness: 0.6, roughness: 0.45, alphaMap: null, map: map('grille'), alphaTest: 0.5, side: THREE.DoubleSide }),
     dash: new THREE.MeshStandardMaterial({ color: 0xffffff, map: map('dash'), metalness: 0.1, roughness: 0.6 }),
     emblem: new THREE.MeshStandardMaterial({ color: 0xffffff, map: map('emblem'), metalness: 0.55, roughness: 0.3 }),
+    // 5D.1: a police car's painted livery (its own texture), under a clear coat
+    livery: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: map('livery'), metalness: 0.15, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    livery2: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: map('livery2'), metalness: 0.15, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 }),
   };
+  for (const k of ['livery', 'livery2']) addSnowLayer(t[k] as THREE.MeshStandardMaterial);
   // the grille's opacity lives in the colour texture: use it as the alpha map instead
   const g = t.grille as THREE.MeshStandardMaterial;
   if (g.map) {
@@ -245,7 +267,7 @@ function bakePart(root: THREE.Object3D, part: THREE.Object3D | undefined): void 
   part.updateMatrixWorld(true);
 }
 
-function kitBuilder(lm: LoadedModel): CarKitBuilder {
+function kitBuilder(lm: LoadedModel, extra: Record<string, THREE.Material> = {}): CarKitBuilder {
   return (mats: KitMats): CarKit => {
     const S = sharedSlots();
     // the source materials by slot (for their textures)
@@ -255,14 +277,14 @@ function kitBuilder(lm: LoadedModel): CarKitBuilder {
       if (mesh.isMesh) for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m.name.startsWith('ap_')) src[m.name.slice(3)] = m as THREE.MeshStandardMaterial;
     });
     const T = texturedSlots(lm.entry.id, src);
-    const own: Record<string, THREE.Material> = { paint: mats.paint, tail: mats.tail, rim: mats.rim, caliper: mats.caliper };
+    const own: Record<string, THREE.Material> = { paint: mats.paint, tail: mats.tail, rim: mats.rim, caliper: mats.caliper, ...extra };
     const dress = (root: THREE.Object3D, shadows: boolean) => {
       root.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
         const name = (mesh.material as THREE.Material).name.replace(/^ap_/, '');
         mesh.material = own[name] ?? T[name] ?? S[name] ?? S.black;
-        const see = name !== 'glass' && name !== 'lens' && name !== 'head' && name !== 'tail';
+        const see = name !== 'glass' && name !== 'lens' && name !== 'head' && name !== 'tail' && name !== 'polred' && name !== 'polblue';
         mesh.castShadow = shadows && see;
         mesh.receiveShadow = false;
       });
@@ -342,4 +364,22 @@ function kitBuilder(lm: LoadedModel): CarKitBuilder {
       shadow: lm.shadow,
     };
   };
+}
+
+// ── 5D.1: patrol cars from the pack ─────────────────────────────────────────
+/** The police models in the pack, loaded (the Dodge Charger, the Viper...). */
+export function policeModels(): string[] {
+  return [...models.values()].filter((m) => m.entry.role === 'police').map((m) => m.entry.id);
+}
+
+/**
+ * A patrol car's parts from the pack (null: no police models here, build the house one).
+ * `own` supplies the materials the car drives itself: polred / polblue (the light bar), head,
+ * tail, and, for an unmarked car, livery (a plain dark paint in place of the markings).
+ */
+export function policeKit(unit: number, prefer: string | null, mats: KitMats, own: Record<string, THREE.Material>): CarKit | null {
+  const ids = policeModels();
+  if (!ids.length) return null;
+  const id = prefer && ids.includes(prefer) ? prefer : ids[unit % ids.length];
+  return kitBuilder(models.get(id)!, own)(mats);
 }

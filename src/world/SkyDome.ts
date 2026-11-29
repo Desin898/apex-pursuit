@@ -60,7 +60,7 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   uniform vec3 uTop, uHorizon, uGlow, uSunDir, uSunCol;
-  uniform float uSunDisc, uMoon, uTime, uCover, uStars, uFlash;
+  uniform float uSunDisc, uMoon, uTime, uCover, uStars, uFlash, uAurora;
   uniform vec3 uCloudLit, uCloudDark, uCloudRim, uFlashDir;
   uniform vec2 uWind;
   uniform vec4 uMetA[${MET}];
@@ -88,6 +88,7 @@ const FRAG = /* glsl */ `
     return s + 0.125 * vnoise(p);
   }
 
+  float fk0(int i) { return float(i) * 0.37; }
   // one layer of stars: a star in some cells of a 3D grid, drawn at its own direction
   vec3 starLayer(vec3 d, float scale, float keep, float px, float gain) {
     vec3 p = d * scale;
@@ -215,6 +216,55 @@ const FRAG = /* glsl */ `
     } else {
       c += vec3(0.72, 0.8, 1.0) * uFlash * 0.12 * above;
     }
+
+    // ── 5D.1: the northern lights ──
+    // Curtains of light hanging from 100 km up to 250 km: we step up through that layer along the
+    // view ray, so the rays stand upright and the curtains fold in perspective. Green low down,
+    // turning violet and red at the top, a pink hem now and then; they drift and ripple slowly.
+    if (uAurora > 0.01 && h > 0.0) {
+      vec3 au = vec3(0.0);
+      float t = uTime;
+      // the curtains hang over the northern half of the sky
+      vec2 dh = normalize(d.xz + vec2(1e-5));
+      float side = smoothstep(-0.7, 0.2, dot(dh, normalize(vec2(-0.35, -1.0))));
+      #ifdef WARP
+        const int AS = 14;
+      #else
+        const int AS = 8;
+      #endif
+      vec2 nth = normalize(vec2(-0.35, -1.0));
+      vec2 est = vec2(-nth.y, nth.x);
+      for (int i = 0; i < AS; i++) {
+        float f = (float(i) + 0.5) / float(AS);
+        float H = 1.0 + f * 1.8;                        // height of this slice
+        vec2 q = d.xz * (H / (h + 0.035));                // where the ray crosses it
+        vec2 r = vec2(dot(q, est), dot(q, nth)) * 0.5;    // east-west, south-north
+        // slow folds and ripples along the curtains
+        float wv = fbm3(vec2(r.x * 0.35 + t * 0.006, 2.7)) - 0.5;
+        float band = 0.0;
+        for (int k = 0; k < 2; k++) {
+          float fk = float(k);
+          float yc = 0.5 + fk * 0.9 + wv * (1.6 + fk) + sin(r.x * (0.75 - fk * 0.25) + t * (0.018 + fk * 0.007) + fk * 2.4) * (0.42 + fk * 0.3) + sin(r.x * 1.9 + t * 0.03) * 0.08;
+          float a = (r.y - yc) / (0.09 + fk * 0.08);
+          band += exp(-a * a) * (1.0 - fk * 0.4);
+        }
+        // the upright rays: bright and dark streaks along each curtain, flickering slowly
+        float rf = fbm3(vec2(r.x * 11.0 + wv * 6.0, t * 0.15 + fk0(i)));
+        float rays = 0.2 + 1.8 * rf * rf;
+        float prof = exp(-f * 3.0) * smoothstep(0.0, 0.07, f);     // brightest at the hem
+        vec3 col = mix(vec3(0.15, 1.0, 0.5), vec3(0.45, 0.22, 0.95), smoothstep(0.3, 0.9, f));
+        col = mix(col, vec3(1.0, 0.3, 0.6), smoothstep(0.05, 0.0, f) * 0.5);
+        au += col * band * rays * prof;
+      }
+      au *= 7.5 / float(AS);
+      // the bright air near the sunset drowns them; the haze on the horizon too
+      float dark = 1.0 - smoothstep(0.15, 0.9, g) * 0.85;
+      au *= side * dark * smoothstep(0.0, 0.18, h) * uAurora;
+      // seen through thin snow cloud they glow behind it
+      float clouded = 0.0;
+      if (uCover > 0.01) clouded = smoothstep(1.0 - uCover - 0.07, 1.0 - uCover + 0.25, fbm(d.xz / (max(h, 0.0) + 0.07) * 0.79 + uWind * uTime)) * smoothstep(-0.03, 0.12, h);
+      c += au * (1.0 - clouded * 0.7);
+    }
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -289,6 +339,7 @@ export class SkyDome {
         uTime: { value: 0 },
         uCover: { value: 0.4 },
         uStars: { value: 0 },
+        uAurora: { value: 0 },
         uFlash: { value: 0 },
         uFlashDir: { value: new THREE.Vector3(0, 0.3, 1).normalize() },
         uCloudLit: { value: new THREE.Color() },
@@ -347,6 +398,11 @@ export class SkyDome {
     u.uCover.value = l.cover;
     u.uStars.value = l.stars;
     this.starK = l.stars;
+  }
+
+  /** 5D.1: 0..1 the northern lights */
+  setAurora(k: number): void {
+    this.mat.uniforms.uAurora.value = k;
   }
 
   /** 0..1 a thunderstorm (lightning); 0 = none */

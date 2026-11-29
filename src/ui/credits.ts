@@ -16,6 +16,26 @@ export const CREDITS: { what: string; line: string; url: string }[] = [
     line: 'This work is based on "Sky Pano - Winter Forest" (https://sketchfab.com/3d-models/sky-pano-winter-forest-b42c27358ab04e8885ffb2ecf69c352c) by MozillaHubs (https://sketchfab.com/mozillareality) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)',
     url: 'https://sketchfab.com/3d-models/sky-pano-winter-forest-b42c27358ab04e8885ffb2ecf69c352c',
   },
+  {
+    what: 'Police: Dodge Charger SRT',
+    line: 'This work is based on "DODGE CHARGER SRT (POLICE)" (https://sketchfab.com/3d-models/dodge-charger-srt-police-c6d52512e32d42abb89466ced4d56c1d) by temich (https://sketchfab.com/temich_) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)',
+    url: 'https://sketchfab.com/3d-models/dodge-charger-srt-police-c6d52512e32d42abb89466ced4d56c1d',
+  },
+  {
+    what: 'Police: Dodge SRT Viper GTS Patrol',
+    line: 'This work is based on "2013 Dodge SRT Viper GTS - Patrol" (https://sketchfab.com/3d-models/2013-dodge-srt-viper-gts-patrol-5038af7f107d48258156de1c70476269) by Ddiaz Design (https://sketchfab.com/ddiaz-design) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)',
+    url: 'https://sketchfab.com/3d-models/2013-dodge-srt-viper-gts-patrol-5038af7f107d48258156de1c70476269',
+  },
+  {
+    what: 'Air One: Eurocopter EC135',
+    line: 'This work is based on "Eurocopter ec135 Politia - High-poly" (https://sketchfab.com/3d-models/eurocopter-ec135-politia-high-poly-02373bff3f7f48bf8649805455fe4260) by solid3DDD (https://sketchfab.com/solid3ddd) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
+    url: 'https://sketchfab.com/3d-models/eurocopter-ec135-politia-high-poly-02373bff3f7f48bf8649805455fe4260',
+  },
+  {
+    what: 'Hanagiri village: the pagoda-roof house',
+    line: 'Based on "China_HOUSE_beta" (USDZ), supplied by the game\'s author. The original creator and licence are still to be confirmed and will be credited here.',
+    url: '',
+  },
 ];
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -25,6 +45,6 @@ export function creditsHtml(): string {
   return (
     `<div class="credits"><p>Apex Pursuit: a browser street racer by Desindu Pannilage. Cars, tracks, music packs and code are our own unless credited here.</p>` +
     CREDITS.map((c) => `<p><b>${esc(c.what)}</b><br><span>${esc(c.line)}</span></p>`).join('') +
-    `<p><b>Licences</b><br><span>The sky pano is CC-BY-NC-SA-4.0: while it is in the game, Apex Pursuit stays non-commercial.</span></p></div>`
+    `<p><b>Licences</b><br><span>The sky pano and the Viper patrol car are CC-BY-NC-SA-4.0 and the Charger CC-BY-NC-4.0: while they are in the game, Apex Pursuit stays non-commercial.</span></p></div>`
   );
 }

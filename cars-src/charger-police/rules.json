@@ -1,0 +1,133 @@
+{
+  "front": "-y",
+  "drop": "(misc_c_light|BOLTS_LICENSEPL|licenseframe|PART_2_EXT|window_.*_int)",
+  "wheels": {
+    "tyre": "^tyre_",
+    "rim": "^rim_",
+    "brake": "^(brake|caliper)_"
+  },
+  "steer": "^$",
+  "cabin": "^$",
+  "under": "^$",
+  "slots": [
+    [
+      "^polred$",
+      "polred"
+    ],
+    [
+      "^polblue$",
+      "polblue"
+    ],
+    [
+      "^dueleratnik",
+      "tyre"
+    ],
+    [
+      "^EXT_Rubber$",
+      "trim"
+    ],
+    [
+      "^Wheel_dinghyblack$",
+      "rim"
+    ],
+    [
+      "^Wheel_Chrome$",
+      "chrome"
+    ],
+    [
+      "^Hub_Plastic$",
+      "caliper"
+    ],
+    [
+      "^Brake_Disc",
+      "disc"
+    ],
+    [
+      "^CAR_PAINT$",
+      "livery"
+    ],
+    [
+      "^SKIN_01$",
+      "livery2"
+    ],
+    [
+      "^CAR_PAINT2$",
+      "black"
+    ],
+    [
+      "^(EXT_Glass|Glass|Glass\\.001|EXT_Black_Glass|black_30_percent_alpha)$",
+      "glass"
+    ],
+    [
+      "^(light|Headlight_Reflector|vehiclelights128)$",
+      "head"
+    ],
+    [
+      "^(tailred|tailred\\.003|light1|red_80_percent_alpha|EXT_Redeye|EXT_Red)$",
+      "tail"
+    ],
+    [
+      "^indi$",
+      "lens"
+    ],
+    [
+      "^(EXT_Chrome|EXT_Chrome\\.001|EXT_Chrome_hellcat|EXT_Chrome_exh|CHROME|INTEXT_Chrome)$",
+      "chrome"
+    ],
+    [
+      "^Mirror$",
+      "mirror"
+    ],
+    [
+      "^(EXT_grillepl1|frame|black_solid|EXT_Plastic_env|EXT_Plastic_Env)$",
+      "trim"
+    ],
+    [
+      ".*",
+      "black"
+    ]
+  ],
+  "decimate": [
+    [
+      "^tyre_",
+      0.35
+    ],
+    [
+      "^rim_",
+      0.5
+    ],
+    [
+      "^caliper_",
+      0.3
+    ],
+    [
+      "bodyshell",
+      0.6
+    ],
+    [
+      "bumper",
+      0.6
+    ],
+    [
+      "door_",
+      0.6
+    ],
+    [
+      "bonnet\\.004",
+      0.5
+    ],
+    [
+      ".*",
+      0.5
+    ]
+  ],
+  "lod1": {
+    "body": 0.1,
+    "cabin": 0.06,
+    "wheel": 0.12
+  },
+  "textures": {
+    "livery": "CAR_PAINT_baseColor.png",
+    "livery2": "SKIN_01_baseColor.png"
+  }
+}

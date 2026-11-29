@@ -89,7 +89,7 @@ async def main():
         check(bb['mirror'], "guests see the host's police")
 
         # 4E: Air One: the host flies it and drops a charge; a guest sees both in the same place
-        await A.evaluate("""(()=>{const p=__apex.race.pursuit,me=__apex.race.player,h=p.air.heli;p.joined=true;h.active=true;h.mode='chase';h.x=me.s.x+20;h.z=me.s.z;h.y=30;p.air.dropAhead(me,'charge',1,160);return JSON.stringify({y:me.s.y,hy:h.y,drops:p.air.drops.length})})()""")
+        await A.evaluate("""(()=>{const p=__apex.race.pursuit,me=__apex.race.player,h=p.air.heli;p.joined=true;p.air.from=p.air.from||1;p.air.fuel=60;h.active=true;h.mode='chase';h.x=me.s.x+20;h.z=me.s.z;h.y=me.s.y+30;p.air.dropAhead(me,'charge',1,160);return JSON.stringify({y:me.s.y,hy:h.y,drops:p.air.drops.length})})()""")
         await A.wait_for_timeout(1500)
         ha = json.loads(await A.evaluate("JSON.stringify({h:__apex.race.pursuit.heli.active,d:__apex.race.pursuit.air.drops.map(d=>[d.id,d.x,d.z,d.kind])})"))
         hb = json.loads(await B.evaluate("JSON.stringify({h:__apex.race.pursuit.heli.active,d:__apex.race.pursuit.air.drops.map(d=>[d.id,d.x,d.z,d.kind])})"))

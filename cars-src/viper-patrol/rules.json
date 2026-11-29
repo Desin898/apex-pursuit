@@ -1,0 +1,18 @@
+{
+  "front": "-y",
+  "drop": "(Internal_Engi|LicensePlate|Light_Refract)",
+  "wheels": { "tyre": "^tyre_", "rim": "^rim_", "brake": "^(brake|caliper)_" },
+  "steer": "^$",
+  "cabin": "^$",
+  "under": "Chassis_High",
+  "slots": [
+    ["^polred$", "polred"], ["^polblue$", "polblue"],
+    ["^Tire$", "tyre"], ["^rubber$", "trim"], ["^material$", "rim"], ["^Caliper$", "caliper"], ["^disk$", "disc"],
+    ["^material_17$", "livery"], ["^(winsows|glass_surr)$", "glass"], ["^glas_light$", "lens"], ["^Light$", "head"],
+    ["^red_glass$", "tail"], ["^orange_glass$", "lens"], ["^chrome_S$", "chrome"], ["^carbon$", "carbon"],
+    ["^mirror$", "mirror"], ["^(copProp|grill|badges|chassis)$", "trim"], [".*", "black"]
+  ],
+  "decimate": [["^tyre_", 0.4], ["^rim_", 0.45], ["Opaque_Chrome", 0.5], ["Paint_Plastic", 0.7]],
+  "lod1": { "body": 0.12, "cabin": 0.06, "wheel": 0.12 },
+  "textures": { "livery": "material_17_baseColor.png", "carbon": "carbon_baseColor.png" }
+}

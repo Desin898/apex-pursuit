@@ -25,6 +25,8 @@ import { kmOf, sakuraAt, zoneAtKm } from './hanagiri/zones';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
 /** 'dynamic' = dusk to night over the race */
+const AURORA_GREEN = new THREE.Color(0x3cff9a);
+
 export type TimeOfDay = 'dusk' | 'night' | 'dynamic';
 export interface Conditions {
   weather: Weather;
@@ -547,11 +549,16 @@ export class Environment {
     this.sky.setLook({ top: p.top, horizon: p.horizon, glow: p.glow, sunCol: 0xffe2a8, sunDisc: p.sunDisc, moon: p.moon ? 1 : 0, cover: p.cover, cloudLit: p.cloudLit, cloudDark: p.cloudDark, cloudRim: p.cloudRim, stars: p.stars }, v.sunDir);
     this.sky.setStorm(c.weather === 'rain' ? 0.35 + 0.65 * this.rainK : 0);
     this.sky.setQuality(this.quality);
+    // 5D.1: the northern lights: strong on a clear night, faint after sunset, glowing through the
+    // snow cloud in winter; never under the rain
+    const night = c.time === 'night' ? 1 : c.time === 'dynamic' ? clamp01(this.dynT) : 0;
+    const aurora = c.weather === 'rain' ? 0 : (0.28 + 0.72 * night) * (c.weather === 'snow' ? 0.85 : 1);
+    this.sky.setAurora(aurora);
 
     // lights and fog
     v.sun.color.setHex(p.sunColor);
     v.sun.intensity = p.sunI;
-    v.hemi.color.setHex(p.hemiSky);
+    v.hemi.color.setHex(p.hemiSky).lerp(AURORA_GREEN, 0.1 * aurora * night); // their green on the snow and the paint
     v.hemi.groundColor.setHex(p.hemiGround);
     v.hemi.intensity = p.hemiI;
     const fog = scene.fog as THREE.FogExp2;

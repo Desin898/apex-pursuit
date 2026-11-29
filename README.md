@@ -130,6 +130,61 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 5D.1: northern lights, real police cars, an EC135 and pagoda houses
+
+### Northern lights
+The sky now has an aurora to the north. It is drawn as real curtains: two ribbons that fold and
+drift, with fine vertical rays, green low down fading to violet at the top and a pink hem along the
+lower edge. The stars show through it.
+- **Night:** at full strength.
+- **Dusk:** faint, coming through above the sunset glow, and stronger as the sun goes down.
+- **Snow:** a little softer, and it shows through gaps in the cloud.
+- **Rain:** none.
+
+On a clear night it tints the ambient light a little green, so the snow and the cars pick it up.
+
+![Northern lights](docs/5d1/northern-lights.jpg)
+
+### Real police cars
+The police cruisers and unmarked cars are now two real cars, each in its own patrol livery, with a working light bar (red on
+the left, blue on the right), headlights, tail lights and spinning wheels:
+- **Dodge Charger SRT Police:** the marked sedan, and also the unmarked car (dark paint, no
+  livery).
+- **2013 Dodge SRT Viper GTS Patrol:** the fast interceptor.
+
+Both pick up snow on the roof and bonnet like your car does. Far away they switch to a lighter
+model. The rammer is still the police pickup. The old box-built cruisers are only used if the car
+pack is missing.
+
+![Police cars](docs/5d1/police-cars.jpg)
+
+### Air One is a Eurocopter EC135
+The police helicopter is now a Eurocopter EC135 in POLITIA livery. Its main rotor and its fenestron
+tail fan spin, and it keeps the searchlight, the flashing lights and the downwash it had before.
+
+![EC135](docs/5d1/ec135-air-one.jpg)
+
+### Pagoda-roof houses in the village
+About half of the single-storey houses in Hanagiri village are now the pagoda-roof house you sent
+(China_HOUSE_beta). Each one stands on a stone footing that levels it on the slope. Its roof
+collects snow in the Snow weather. All the houses are drawn together in one batch per part
+(8 parts, about 12.5k triangles a house), so they cost very little.
+
+![Pagoda houses](docs/5d1/china-houses.jpg)
+
+### Credits
+- The Charger (CC-BY-NC-4.0, temich), the Viper (CC-BY-NC-SA-4.0, Ddiaz Design) and the EC135
+  (CC-BY-4.0, solid3DDD) are credited in About.
+- **The house:** its original creator and licence are not in the file. It is listed in About as
+  "to be confirmed" until you send the source link.
+- Both police cars are NC licences, so the game stays non-commercial.
+
+### Tests
+- `npm run test:physics` passes 69/69.
+- Both online tests pass. The Hanagiri test had put Air One into the air with no fuel, so it went
+  home straight away; the test now fuels it first.
+- The HUD check passes.
+
 ## New in Phase 5D: snow on the car, sakura tunnels, real snow banks and black ice
 
 ### Snow that settles on the car

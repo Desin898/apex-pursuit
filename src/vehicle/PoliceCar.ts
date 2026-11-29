@@ -23,6 +23,8 @@ import { mergeByMaterial } from '../core/merge';
 import { POLICE_LOOK as PL } from '../config';
 import { beamTexture, poolTexture } from '../world/textures';
 import type { VehicleState } from './VehiclePhysics';
+import { policeKit } from './ImportedCars';
+import type { CarKit } from './PhantomX1';
 import { frameEuler, layoutCar, newFrame, newLayout, updateFrame } from './wheelPose';
 
 export type PoliceStyle = 'sedan' | 'unmarked' | 'pickup';
@@ -248,6 +250,25 @@ const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y:
   return m;
 };
 
+// 5D.1: the paint and wheel materials a pack patrol car drives with
+let kitCache: Record<string, import('./PhantomX1').KitMats> = {};
+function kitMats(unmarked: boolean, tail: THREE.MeshStandardMaterial, reverse: THREE.MeshStandardMaterial): import('./PhantomX1').KitMats {
+  const k = unmarked ? 'u' : 'm';
+  if (!kitCache[k]) {
+    const paint = new THREE.MeshPhysicalMaterial({ color: unmarked ? 0x15171a : 0xf2f3f4, metalness: unmarked ? 0.55 : 0.1, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04 });
+    addSnowLayer(paint);
+    kitCache[k] = {
+      paint,
+      tail,
+      reverse,
+      rim: new THREE.MeshStandardMaterial({ color: 0x2a2c30, metalness: 0.6, roughness: 0.4 }),
+      caliper: new THREE.MeshStandardMaterial({ color: 0x3a3c40, metalness: 0.4, roughness: 0.5 }),
+    };
+  }
+  // the tail and reversing lights are this car's own
+  return { ...kitCache[k], tail, reverse };
+}
+
 export class PoliceCar {
   readonly root = Object.assign(new THREE.Group(), { userData: { noBake: true } });
   readonly style: PoliceStyle;
@@ -283,6 +304,10 @@ export class PoliceCar {
   /** 0..1, set by the view from the unit's damage */
   damage = 0;
   pattern: FlashPattern = 'quad';
+  /** 5D.1: a patrol car from the pack (the Charger or the Viper), when the pack has them */
+  private kit: CarKit | null = null;
+  private kitNear = new THREE.Group();
+  private kitMid = new THREE.Group();
 
   constructor(kind: 'cruiser' | 'unmarked' | 'rammer', unit = 0) {
     const M = getShared();
@@ -360,6 +385,19 @@ export class PoliceCar {
     } else {
       this.wheelR = 0.355;
       const unmarked = this.style === 'unmarked';
+      // 5D.1: the real patrol cars when the pack has them: the light bar flashes with the house
+      // car's lights, the headlights wig-wag, the tail lights brake
+      const kit = policeKit(unit, unmarked ? 'charger-police' : null, kitMats(unmarked, this.brake, this.reverse), {
+        polred: rO, polblue: bI, head: hL, ...(unmarked ? { livery: kitMats(true, this.brake, this.reverse).paint, livery2: kitMats(true, this.brake, this.reverse).paint } : {}),
+      });
+      if (kit) {
+        this.kit = kit;
+        this.wheelR = kit.wheels[0].r;
+        for (const o of kit.body) this.kitNear.add(o);
+        for (const o of kit.mid) this.kitMid.add(o);
+        this.kitMid.visible = false;
+        b.add(this.kitNear, this.kitMid);
+      } else {
       const lower = new THREE.Mesh(M.sedanLower, unmarked ? M.dark : M.black);
       const cabin = new THREE.Mesh(M.sedanCabin, unmarked ? M.dark : M.white);
       const glass = new THREE.Mesh(M.sedanGlass, M.glass);
@@ -429,6 +467,7 @@ export class PoliceCar {
         for (const sx of [-0.42, 0.42]) D.add(box(0.07, 0.5, 0.07, M.steel, sx, 0.62, 2.7));
         D.add(box(1.0, 0.07, 0.07, M.steel, 0, 0.84, 2.72), box(1.0, 0.07, 0.07, M.steel, 0, 0.48, 2.72));
       }
+      }
     }
     this.root.add(b);
     // one draw call per material per group; small details stay out of reflections and mirrors
@@ -440,15 +479,23 @@ export class PoliceCar {
     const W = this.style === 'pickup' ? M.wheelPick : M.wheelSedan;
     const r = this.wheelR;
     const pos: [number, number][] = this.style === 'pickup' ? [[0.94, 1.62], [-0.94, 1.62], [0.94, -1.55], [-0.94, -1.55]] : [[0.84, 1.5], [-0.84, 1.5], [0.84, -1.48], [-0.84, -1.48]];
-    pos.forEach(([x, z]) => {
+    const kw = this.kit?.wheels;
+    if (kw) for (let i = 0; i < 4; i++) pos[i] = [kw[i].x, kw[i].z];
+    pos.forEach(([x, z], i) => {
       const pivot = new THREE.Group();
       const spin = new THREE.Group();
-      const tyre = new THREE.Mesh(W.tyre, M.tyre);
-      const rim = new THREE.Mesh(W.rim, M.steelRim);
-      tyre.castShadow = true;
-      spin.add(tyre, rim);
+      if (kw) {
+        // the pack's own wheel (spins) and calliper (steers only)
+        spin.add(kw[i].spin);
+        if (kw[i].hub) pivot.add(kw[i].hub!);
+      } else {
+        const tyre = new THREE.Mesh(W.tyre, M.tyre);
+        const rim = new THREE.Mesh(W.rim, M.steelRim);
+        tyre.castShadow = true;
+        spin.add(tyre, rim);
+      }
       pivot.add(spin);
-      pivot.position.set(x, r, z);
+      pivot.position.set(x, kw ? kw[i].r : r, z);
       this.root.add(pivot);
       this.wheelXs[this.wheels.length] = x;
       this.wheelZs[this.wheels.length] = z;
@@ -575,6 +622,11 @@ export class PoliceCar {
       this.detail.visible = lod === 0;
       this.shell.visible = lod < 2;
       for (const w of this.wheels) w.pivot.visible = lod < 2;
+      if (this.kit) {
+        const mid = this.kitMid.children.length > 0;
+        this.kitNear.visible = lod === 0 || (lod === 1 && !mid);
+        this.kitMid.visible = lod === 1 && mid;
+      }
     }
     if (s && lod < 2) {
       for (let i = 0; i < 4; i++) {

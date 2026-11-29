@@ -240,5 +240,257 @@
     "tris": 2160
    }
   }
+ },
+ "china": {
+  "bin": "china-house/china-house.bin",
+  "parts": {
+   "Forgotten1": {
+    "pos": [
+     0,
+     6084
+    ],
+    "nor": [
+     24336,
+     6084
+    ],
+    "uv": [
+     48672,
+     4056
+    ],
+    "idx": [
+     64896,
+     5652
+    ],
+    "min": [
+     -1.5068,
+     2.6485,
+     -0.0938
+    ],
+    "max": [
+     1.5068,
+     3.0,
+     0.0938
+    ],
+    "tris": 1884,
+    "baseColor": "Forgotten1-baseColor.webp",
+    "normal": "Forgotten1-normal.webp"
+   },
+   "Peregorodki1": {
+    "pos": [
+     76200,
+     3624
+    ],
+    "nor": [
+     90696,
+     3624
+    ],
+    "uv": [
+     105192,
+     2416
+    ],
+    "idx": [
+     114856,
+     4152
+    ],
+    "min": [
+     -2.4912,
+     0.0,
+     -2.0325
+    ],
+    "max": [
+     2.4912,
+     2.863,
+     2.0325
+    ],
+    "tris": 1384,
+    "baseColor": "Peregorodki1-baseColor.webp",
+    "normal": "Peregorodki1-normal.webp"
+   },
+   "Roof1": {
+    "pos": [
+     123160,
+     12120
+    ],
+    "nor": [
+     171640,
+     12120
+    ],
+    "uv": [
+     220120,
+     8080
+    ],
+    "idx": [
+     252440,
+     8664
+    ],
+    "min": [
+     -2.4057,
+     1.4953,
+     -1.9512
+    ],
+    "max": [
+     2.4057,
+     2.7213,
+     1.9512
+    ],
+    "tris": 2888,
+    "normal": "Roof1-normal.webp"
+   },
+   "aiStandardSurface10SG": {
+    "pos": [
+     269768,
+     480
+    ],
+    "nor": [
+     271688,
+     480
+    ],
+    "uv": [
+     273608,
+     320
+    ],
+    "idx": [
+     274888,
+     240
+    ],
+    "min": [
+     -2.4057,
+     1.4594,
+     -1.9512
+    ],
+    "max": [
+     2.4057,
+     2.7046,
+     1.9512
+    ],
+    "tris": 80,
+    "baseColor": "aiStandardSurface10SG-baseColor.webp",
+    "normal": "aiStandardSurface10SG-normal.webp"
+   },
+   "details1": {
+    "pos": [
+     275368,
+     9168
+    ],
+    "nor": [
+     312040,
+     9168
+    ],
+    "uv": [
+     348712,
+     6112
+    ],
+    "idx": [
+     373160,
+     8448
+    ],
+    "min": [
+     -1.8427,
+     1.1416,
+     -1.3025
+    ],
+    "max": [
+     1.8427,
+     1.2105,
+     1.3025
+    ],
+    "tris": 2816,
+    "baseColor": "details1-baseColor.webp",
+    "normal": "details1-normal.webp"
+   },
+   "doors2": {
+    "pos": [
+     390056,
+     2460
+    ],
+    "nor": [
+     399896,
+     2460
+    ],
+    "uv": [
+     409736,
+     1640
+    ],
+    "idx": [
+     416296,
+     1788
+    ],
+    "min": [
+     -0.6804,
+     0.0,
+     1.0735
+    ],
+    "max": [
+     0.5403,
+     1.6196,
+     1.6199
+    ],
+    "tris": 596,
+    "baseColor": "doors2-baseColor.webp",
+    "normal": "doors2-normal.webp"
+   },
+   "wall_1_1": {
+    "pos": [
+     419872,
+     5547
+    ],
+    "nor": [
+     442060,
+     5547
+    ],
+    "uv": [
+     464248,
+     3698
+    ],
+    "idx": [
+     479040,
+     3744
+    ],
+    "min": [
+     -1.8155,
+     0.0,
+     -1.0805
+    ],
+    "max": [
+     1.8155,
+     1.6196,
+     1.0796
+    ],
+    "tris": 1248,
+    "baseColor": "wall_1_1-baseColor.webp",
+    "normal": "wall_1_1-normal.webp"
+   },
+   "wall_resh3": {
+    "pos": [
+     486528,
+     7188
+    ],
+    "nor": [
+     515280,
+     7188
+    ],
+    "uv": [
+     544032,
+     4792
+    ],
+    "idx": [
+     563200,
+     4740
+    ],
+    "min": [
+     -1.6198,
+     0.0,
+     -1.2753
+    ],
+    "max": [
+     1.6203,
+     1.6196,
+     1.2753
+    ],
+    "tris": 1580,
+    "baseColor": "wall_resh3-baseColor.webp",
+    "normal": "wall_resh3-normal.webp"
+   }
+  }
  }
 }
