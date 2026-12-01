@@ -147,9 +147,12 @@ folder, a blocked file), the title screen simply keeps the still.
 ![The trailer playing behind the prompt](docs/5e/title-film.png)
 
 ### Chase near, framed like Forza Horizon
-Chase near now sits where Forza Horizon's close chase camera does: right behind the car, higher
-(2.2 m) and closer (4.6 m), looking down over the roof at the car itself rather than far down the
-road, with the car filling the lower middle of the screen. It stays almost locked behind the car
+Chase near now sits where Forza Horizon's close chase camera does: right behind the car, about
+1.75 m above the road (roughly 1.35× the GT3 RS's roof height) and 5 m behind the car's centre,
+looking about 9° down, just over the roof, with the horizon a little above the middle of the screen
+and the car filling the lower middle. (5E.1: the first version was 2.2 m high and looked down too
+steeply.) The height can be changed in **Settings → Chase camera height**, from 1.20 m to 2.60 m
+in 5 cm steps. It stays almost locked behind the car
 (less swing in a drift), uses a narrower field of view that widens less with speed, and moves like a
 camera on a soft arm: it drops back a little as the car pulls away and closes in (and rises a touch)
 under hard braking. Chase far is unchanged. All of it is in `CAMERA` in `src/config.ts`

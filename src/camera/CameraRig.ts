@@ -40,6 +40,8 @@ export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
   mode = 0;
   shakeScale = 1;
+  /** 5E.1: Chase near height, m (from Settings) */
+  nearHeight = C.chaseHeight;
   private yaw = 0; // smoothed heading the chase camera sits behind
   private height = C.chaseHeight;
   private fov = C.fovBase;
@@ -171,7 +173,7 @@ export class CameraRig {
       // ── Chase near / far ──
       const far = kind === 'chase-far';
       const D = far ? C.farDistance : C.chaseDistance;
-      const Hgt = far ? C.farHeight : C.chaseHeight;
+      const Hgt = far ? C.farHeight : this.nearHeight;
       const Dspd = far ? C.farDistanceSpeed : C.chaseDistanceSpeed;
       const lag = far ? C.farYawLag : C.chaseYawLag;
       // Heading to sit behind: mostly the car's, partly the direction it is actually travelling.

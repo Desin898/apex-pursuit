@@ -431,6 +431,7 @@ class Game {
     this.physics.setParams(tunedVehicle(this.race.player.edition, this.aids()));
     this.race.steerAssist = STEER_ASSIST[s.steerAssist] ?? 0;
     this.rig.shakeScale = s.cameraShake;
+    this.rig.nearHeight = clamp(s.chaseHeight ?? 1.75, 1.2, 2.6);
     this.audio.setVolume(s.volume);
     this.audio.setMix(s.mixEngine, s.mixFx, s.mixSiren);
     this.music.setVolume(s.musicVolume);
@@ -1787,6 +1788,7 @@ class Game {
         { label: 'Traction control', value: () => (s.tractionControl ? 'On' : 'Off'), adjust: () => ((s.tractionControl = !s.tractionControl), done()) },
         { label: 'Braking assist', value: () => (s.brakeAssist ? 'On' : 'Off'), adjust: () => ((s.brakeAssist = !s.brakeAssist), done()) },
         { label: 'Gearbox', value: () => (s.manual ? 'Manual' : 'Automatic'), adjust: () => ((s.manual = !s.manual), done()) },
+        { label: 'Chase camera height', value: () => `${(s.chaseHeight ?? 1.75).toFixed(2)} m`, adjust: (d) => ((s.chaseHeight = Math.round(clamp((s.chaseHeight ?? 1.75) + d * 0.05, 1.2, 2.6) * 100) / 100), done()) },
         { label: 'Camera shake', value: () => pct(s.cameraShake), adjust: (d) => ((s.cameraShake = step(s.cameraShake, d, 0, 1, 0.25)), done()) },
         {
           label: 'Graphics',

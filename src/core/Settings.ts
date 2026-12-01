@@ -9,6 +9,8 @@ export interface Settings {
   steerSensitivity: number; // 0 low, 1 medium, 2 high
   manual: boolean;
   cameraShake: number; // 0..1
+  /** 5E.1: Chase near camera height above the road, metres (Forza Horizon's is about 1.75) */
+  chaseHeight: number;
   quality: Quality;
   qualityChosen: boolean; // true once the player picks a preset (stops auto-adjust)
   volume: number; // 0..1
@@ -108,6 +110,7 @@ export const defaults: Settings = {
   steerSensitivity: 1,
   manual: false,
   cameraShake: reducedMotion ? 0.25 : 1,
+  chaseHeight: 1.75,
   quality: 'high',
   qualityChosen: false,
   volume: 0.8,

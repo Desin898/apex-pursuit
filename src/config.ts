@@ -169,14 +169,14 @@ export const CAMERA = {
   fovSpeed: 20, // added at top speed
   fovNitro: 13,
   // 5E: Chase near is framed like Forza Horizon's close chase camera: right behind the car, at about
-  // twice the roof height, looking down over the roof at the car itself (not far ahead), the car
+  // about 1.35× the roof height (1.75 m), looking just over the roof at the car itself (not far ahead), the car
   // filling the lower middle of the screen. It stays almost locked behind the car.
-  chaseDistance: 4.6, // Chase near
-  chaseHeight: 2.2,
+  chaseDistance: 5.0, // Chase near
+  chaseHeight: 1.75, // default; players change it in Settings (Chase camera height)
   chaseDistanceSpeed: 0.6, // pulls back this much at top speed
   chaseYawLag: 7.5, // higher = snappier
-  chaseAim: 0.5, // metres above the car the camera aims at
-  chaseAhead: 0.6, // metres ahead of the car it aims (plus chaseAheadSpeed × speed / 100 m/s)
+  chaseAim: 0.78, // metres above the car the camera aims at
+  chaseAhead: 1.4, // metres ahead of the car it aims (plus chaseAheadSpeed × speed / 100 m/s)
   chaseAheadSpeed: 1.6,
   chaseVelocityBlendNear: 0.32, // less swing in a drift than Chase far
   chaseFov: -6, // added to the field of view (narrower than Chase far)
