@@ -429,6 +429,19 @@ export class PursuitView {
       });
     }
     for (const v of this.units) v.root.visible = false;
+    // 5E: the roadblock's SWAT vans are built now, not when the first roadblock goes up at Heat 3
+    // (building one mid-chase meant new meshes, textures and shaders in the middle of a frame:
+    // the hitch players felt when the police arrived)
+    if (p) {
+      let have = this.blockPool.length;
+      for (const [, o] of this.obs) if (o.car) have++;
+      for (let k = have; k < 4; k++) {
+        const car = new PoliceCar('rammer', 9 + k);
+        car.root.visible = false;
+        this.scene.add(car.root);
+        this.blockPool.push(car);
+      }
+    }
     // a few real flashing lights shared by the units nearest the camera (by quality)
     const want = p ? (POLICE_LOOK.dynamicLights as Record<string, number>)[quality] ?? 0 : 0;
     while (this.lights.length > want) this.scene.remove(this.lights.pop()!);
@@ -454,7 +467,7 @@ export class PursuitView {
     const sl = this.heli.spot;
     sl.castShadow = this.realShadow;
     if (this.realShadow) {
-      const size = quality === 'ultra' ? 2048 : 1024;
+      const size = 1024; // 5E: 2048 on Ultra cost GPU time for no visible gain at chase distance
       if (sl.shadow.mapSize.x !== size) {
         sl.shadow.mapSize.set(size, size);
         sl.shadow.map?.dispose();
@@ -1093,6 +1106,46 @@ export class PursuitView {
     this.heli.root.visible = on;
     this.heli.cone.visible = on;
     this.flash.visible = on;
+    // 5E: every police car part (all levels of detail), the parked vans and a sample of each
+    // drop and obstacle are shown for the compile, then put back as they were
+    if (on) {
+      this.warmed.length = 0;
+      const roots = [...this.units.map((v) => v.root), ...this.blockPool.map((v) => v.root)];
+      for (const r of roots)
+        r.traverse((o) => {
+          this.warmed.push([o, o.visible]);
+          o.visible = true;
+        });
+      const g = this.geos;
+      const m = this.mats;
+      const kit = new THREE.Group();
+      for (const [geo, mat] of [[g.can, m.canGrey], [g.can, m.canRed], [g.roll, m.spikes], [g.puck, m.charge], [g.cone, m.cone], [g.water, m.waterR], [g.water, m.waterW], [g.plank, m.saw]] as [THREE.BufferGeometry, THREE.Material][])
+        if (geo && mat) kit.add(new THREE.Mesh(geo, mat));
+      kit.add(new THREE.Mesh(g.led, new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff1a1a, emissiveIntensity: 0 })));
+      kit.add(new THREE.Mesh(g.ring, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10, side: THREE.DoubleSide })));
+      this.warmKit = kit;
+      this.scene.add(kit);
+    } else {
+      for (const [o, v] of this.warmed) o.visible = v;
+      this.warmed.length = 0;
+      if (this.warmKit) this.scene.remove(this.warmKit);
+      this.warmKit = null;
+    }
+  }
+  private warmed: [THREE.Object3D, boolean][] = [];
+  private warmKit: THREE.Group | null = null;
+  /** 5E: every texture the pursuit's objects use (main uploads them before the chase starts) */
+  textures(out: THREE.Texture[] = []): THREE.Texture[] {
+    const seen = new Set<THREE.Texture>();
+    const roots = [...this.units.map((v) => v.root), ...this.blockPool.map((v) => v.root), this.heli.root];
+    for (const r of roots)
+      r.traverse((o) => {
+        const mm = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (!mm) return;
+        for (const mat of Array.isArray(mm) ? mm : [mm])
+          for (const v of Object.values(mat as unknown as Record<string, unknown>)) if (v instanceof THREE.Texture && !seen.has(v)) seen.add(v), out.push(v);
+      });
+    return out;
   }
 
   /** roots of the police cars on the road (for motion blur) */

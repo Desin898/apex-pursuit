@@ -26,6 +26,9 @@ async def player(b, name, quality, size):
 
 async def boot(pg):
     await pg.goto(RELAY)
+    # 5E: past the title screen (Press Enter to start)
+    await pg.wait_for_function('!!window.__apex && (__apex.screens.titleActive || __apex.screens.current==="home")', timeout=180000)
+    await pg.keyboard.press('Enter')
     await pg.wait_for_function('!!window.__apex && __apex.screens.current==="home"', timeout=180000)
     await pg.evaluate("__apex.__render=__apex.post.render.bind(__apex.post); __apex.post.render=()=>{}")
     await pg.wait_for_function("!document.getElementById('online-dlg').hidden", timeout=30000)

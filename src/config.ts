@@ -168,10 +168,22 @@ export const CAMERA = {
   fovBase: 58,
   fovSpeed: 20, // added at top speed
   fovNitro: 13,
-  chaseDistance: 6.1, // Chase near
-  chaseHeight: 1.75,
-  chaseDistanceSpeed: 1.5, // pulls back this much at top speed
-  chaseYawLag: 4.2, // higher = snappier
+  // 5E: Chase near is framed like Forza Horizon's close chase camera: right behind the car, at about
+  // twice the roof height, looking down over the roof at the car itself (not far ahead), the car
+  // filling the lower middle of the screen. It stays almost locked behind the car.
+  chaseDistance: 4.6, // Chase near
+  chaseHeight: 2.2,
+  chaseDistanceSpeed: 0.6, // pulls back this much at top speed
+  chaseYawLag: 7.5, // higher = snappier
+  chaseAim: 0.5, // metres above the car the camera aims at
+  chaseAhead: 0.6, // metres ahead of the car it aims (plus chaseAheadSpeed × speed / 100 m/s)
+  chaseAheadSpeed: 1.6,
+  chaseVelocityBlendNear: 0.32, // less swing in a drift than Chase far
+  chaseFov: -6, // added to the field of view (narrower than Chase far)
+  chaseFovSpeed: 0.6, // share of the speed widening Chase near keeps
+  chaseSurge: 0.028, // m of camera lag per m/s² of acceleration (pulls back on power, in on the brakes)
+  chaseSurgeMax: 0.42,
+  chaseSurgeRise: 0.06, // m of extra height per m of surge under braking (the nose dives away)
   farDistance: 8.8, // Chase far (Phase 4A)
   farHeight: 2.55,
   farDistanceSpeed: 2.2,
@@ -359,12 +371,12 @@ export const PERF = {
 
 /** How the police cars look (4B). */
 export const POLICE_LOOK = {
-  lodDetail: 60, // m: small parts drop beyond this
+  lodDetail: 40, // m: small parts drop beyond this (5E: was 60; six units close by cost ~300 draws)
   lodFar: 200, // m: beyond this only a glowing light-bar sprite is drawn
   barBreak: 0.85, // damage at which half the light bar is knocked out (and the unit smokes)
   smokeFrom: 0.6, // damage at which the bonnet starts to smoke
   emissive: 7, // light-bar brightness
-  dynamicLights: { low: 0, medium: 2, high: 3, ultra: 4 }, // real flashing lights shared by all units
+  dynamicLights: { low: 0, medium: 1, high: 2, ultra: 2 }, // real flashing lights shared by all units (5E: fewer: every one is paid for by every pixel on screen, all race long; the road-glow cards carry the rest)
   hornRange: 16, // m: a unit closing in faster than hornClosing sounds its horn
   hornClosing: 5, // m/s
 };

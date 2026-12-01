@@ -453,8 +453,9 @@ class Game {
     } catch {
       /* optional */
     }
-    await progress(0.95, 'Starting the engine');
-    this.screens.show('home');
+    await progress(1, 'Ready');
+    // 5E: a title screen first: press Enter (or ✕ / A on a controller) to start
+    this.screens.startTitle();
   }
 
   private applyQuality(q: Quality): void {
@@ -2041,6 +2042,8 @@ class Game {
       this.pview.warm(true);
       try {
         this.renderer.compile(this.scene, this.rig.camera);
+        // 5E: and send their textures to the GPU now (first use mid-chase stalled a frame)
+        for (const t of this.pview.textures()) this.renderer.initTexture(t);
       } catch {
         /* optional */
       }
@@ -2259,7 +2262,12 @@ class Game {
     this.updateMusic(a);
     this.updateLobby(a);
 
-    if (this.state === 'menu') {
+    if (this.state === 'menu' && this.screens.titleActive) {
+      // 5E: the title screen takes any key, button or click (and swallows it, so it doesn't also pick a menu item)
+      this.screens.updateTitle(dt, a.any || a.accept, this.input.padConnected ? this.input.device === 'keyboard' ? classifyName(this.input.padName) : this.input.device : null);
+      this.screens.update(dt);
+      this.attract(dt);
+    } else if (this.state === 'menu') {
       if (this.menu.isOpen) this.menu.handle(a);
       else this.screens.handle(a);
       this.screens.update(dt);
@@ -3173,7 +3181,7 @@ async function boot(): Promise<void> {
   registerImportedCars();
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   // show the loading art and a first progress tick before the heavy world build starts
-  document.getElementById('loading-art')!.style.backgroundImage = `url("${artUrl(Math.random() < 0.5 ? 'load-1' : 'load-2')}")`;
+  document.getElementById('loading-art')!.style.backgroundImage = `url("${artUrl('title')}")`; // 5E: the Cycles still
   const bar = document.getElementById('loading-bar') as HTMLElement;
   const pctEl = document.getElementById('loading-pct')!;
   const status = document.getElementById('loading-status')!;

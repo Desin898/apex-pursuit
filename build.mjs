@@ -61,6 +61,11 @@ if (args.includes('--serve')) {
   if (args.includes('--play')) {
     mkdirSync('play', { recursive: true });
     copyFileSync('dist/index.html', 'play/ApexPursuit.html');
+    // 5E: the title screen's attract film plays from a file next to the page (too big to inline)
+    if (existsSync('art/attract.mp4')) {
+      mkdirSync('play/art', { recursive: true });
+      copyFileSync('art/attract.mp4', 'play/art/attract.mp4');
+    }
     console.log('play/ApexPursuit.html updated');
   }
 }

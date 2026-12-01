@@ -37,6 +37,9 @@ async def player(b, name, extra=None):
 
 async def boot(pg, url):
     await pg.goto(url)
+    # 5E: past the title screen (Press Enter to start)
+    await pg.wait_for_function('!!window.__apex && (__apex.screens.titleActive || __apex.screens.current==="home")', timeout=120000)
+    await pg.keyboard.press('Enter')
     await pg.wait_for_function('!!window.__apex && __apex.screens.current==="home"', timeout=120000)
     await pg.evaluate("__apex.post.render=()=>{}")  # skip drawing: software rendering is slow here
 

@@ -106,10 +106,12 @@ export class Screens {
   private heroTimer = 0;
   private heroStart = 0;
   private profileCache = '';
+  /** 5E: the title screen after the first load ("Press Enter" / "Press ✕"), with its attract film */
+  private title: { t: number; film: boolean; go: boolean; label: string } | null = null;
 
   constructor(private h: ScreenHooks) {
     // Loading art and a random tip straight away
-    $('loading-art').style.backgroundImage = `url("${artUrl(Math.random() < 0.5 ? 'load-1' : 'load-2')}")`;
+    $('loading-art').style.backgroundImage = `url("${artUrl('title')}")`;
     $('loading-tip').innerHTML = TIPS[Math.floor(Math.random() * TIPS.length)];
 
     for (const id of ['home', 'cars', 'garage', 'event', 'results'] as PageId[]) {
@@ -167,6 +169,60 @@ export class Screens {
     cars.onNext = () => this.slide(1);
     this.setHero();
     window.addEventListener('resize', () => this.setHero());
+  }
+
+  // ── 5E: title screen ───────────────────────────────────────────────────
+  /** Turn the finished loading screen into the title screen: the key art and a press-to-start prompt. */
+  startTitle(): void {
+    this.title = { t: 0, film: false, go: false, label: '' };
+    const page = $('loading');
+    page.classList.add('ready');
+    page.addEventListener('pointerdown', () => this.title && (this.title.go = true));
+    const v = $('loading-video') as HTMLVideoElement;
+    v.addEventListener('error', () => v.remove());
+  }
+  get titleActive(): boolean {
+    return this.title !== null;
+  }
+  /**
+   * Call every frame while the title screen is up. After 2.5 s with no answer the trailer plays
+   * (muted, looping) until the player presses something. Returns true once they have.
+   */
+  updateTitle(dt: number, anyInput: boolean, pad: DeviceKind | null): boolean {
+    const T = this.title;
+    if (!T) return false;
+    if (this.current !== 'loading') {
+      // something else opened a page (a test tool, an online invite): drop the title screen
+      this.title = null;
+      $('loading').classList.remove('ready', 'film');
+      (document.getElementById('loading-video') as HTMLVideoElement | null)?.pause();
+      return true;
+    }
+    T.t += dt;
+    const label = pad ? `Press <kbd>${glyph(pad, 'accept')}</kbd> to start` : 'Press <kbd>Enter</kbd> to start';
+    if (label !== T.label) {
+      T.label = label;
+      $('loading-press').innerHTML = label;
+    }
+    const v = document.getElementById('loading-video') as HTMLVideoElement | null;
+    if (!T.film && T.t > 2.5 && v && v.readyState >= 2) {
+      T.film = true;
+      v.currentTime = 0;
+      v.muted = true;
+      void v.play().then(() => $('loading').classList.add('film')).catch(() => undefined);
+    }
+    if (!anyInput && !T.go) return false;
+    this.title = null;
+    const page = $('loading');
+    page.classList.remove('ready', 'film');
+    if (v) {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      v.remove(); // free the decoder: it is only for the first title screen
+    }
+    this.show('home');
+    return true;
   }
 
   // ── loading ────────────────────────────────────────────────────────────

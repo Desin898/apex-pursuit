@@ -57,6 +57,7 @@ export class CameraRig {
   cockpitEye: THREE.Object3D | null = null;
   /** 4.6: hood and bumper camera spots [forward, up] for the car being driven */
   carCams: { hood: [number, number]; bumper: [number, number] } = { hood: [0.62, 1.0], bumper: [2.62, 0.4] };
+  private surge = 0; // 5E: Chase near's lag under acceleration and braking
   private probe = 1; // 0..1 how far out the chase camera may sit (pulls in fast, eases out)
   private head = new THREE.Vector3(); // cockpit head offset from g-forces
   private headNod = 0;
@@ -177,15 +178,19 @@ export class CameraRig {
       let heading = pose.yaw;
       if (s.speed > 6 && s.forwardSpeed > 0) {
         const travel = Math.atan2(s.vx, s.vz);
-        heading = pose.yaw + wrapAngle(travel - pose.yaw) * C.chaseVelocityBlend * smoothstep(6, 18, s.speed);
+        heading = pose.yaw + wrapAngle(travel - pose.yaw) * (far ? C.chaseVelocityBlend : C.chaseVelocityBlendNear) * smoothstep(6, 18, s.speed);
       }
       if (s.gear === -1 && s.forwardSpeed < -2) heading = pose.yaw; // reversing: stay behind the car
       if (!this.initialised) this.yaw = heading;
       this.yaw += wrapAngle(heading - this.yaw) * damp(lag + speedN * 2.5, dt);
       const back = look.back ? Math.PI : 0;
       const a = this.yaw + this.lookYaw + back;
-      let dist = (D + Dspd * speedN - nitro * 0.5) * (look.back ? 0.9 : 1);
-      this.height = lerp(this.height, Hgt - 0.25 * speedN + this.lookPitch * 3, damp(4, dt));
+      // 5E: like a camera on a soft arm: it drops back as the car pulls away and closes in as it brakes
+      const surgeT = far ? 0 : clamp(-s.accelF * C.chaseSurge, -C.chaseSurgeMax, C.chaseSurgeMax);
+      this.surge = lerp(this.surge, surgeT, damp(surgeT * this.surge < 0 || Math.abs(surgeT) > Math.abs(this.surge) ? 3.2 : 1.6, dt));
+      if (!this.initialised) this.surge = 0;
+      let dist = (D + Dspd * speedN - nitro * 0.5 - this.surge) * (look.back ? 0.9 : 1);
+      this.height = lerp(this.height, Hgt - (far ? 0.25 : 0.12) * speedN + this.lookPitch * 3 + Math.max(0, this.surge) * C.chaseSurgeRise, damp(4, dt));
       // Keep out of walls: if a wall taller than the camera stands between the car and where the
       // camera wants to be, pull in to just this side of it (fast) and ease back out (slowly).
       let room = 1;
@@ -211,13 +216,14 @@ export class CameraRig {
       }
       cam.position.copy(this.pos);
       // look slightly ahead of the car, more so at speed
-      const ahead = look.back ? -2 : 2.2 + speedN * 3.5;
-      this.target.set(pose.x + Math.sin(this.yaw + this.lookYaw * 0.3) * ahead, pose.y + 0.85, pose.z + Math.cos(this.yaw + this.lookYaw * 0.3) * ahead);
+      const ahead = look.back ? -2 : far ? 2.2 + speedN * 3.5 : C.chaseAhead + speedN * C.chaseAheadSpeed;
+      const aim = far ? 0.85 : C.chaseAim;
+      this.target.set(pose.x + Math.sin(this.yaw + this.lookYaw * 0.3) * ahead, pose.y + aim, pose.z + Math.cos(this.yaw + this.lookYaw * 0.3) * ahead);
       cam.up.set(0, 1, 0);
       cam.lookAt(this.target);
       // lean into corners a touch
       cam.rotateZ(clamp(-s.yawRate * 0.035 * smoothstep(5, 30, s.speed), -0.06, 0.06));
-      cam.fov = this.fov + (far ? C.farFov : 0);
+      cam.fov = far ? this.fov + C.farFov : C.fovBase + C.chaseFov + (this.fov - C.fovBase) * C.chaseFovSpeed;
       this.initialised = true;
     } else if (kind === 'cockpit' && this.cockpitEye) {
       // ── Cockpit: the driver's eyes, on the sprung body, with the head moved by g-forces ──

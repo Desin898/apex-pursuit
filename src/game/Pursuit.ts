@@ -875,13 +875,34 @@ export class Pursuit {
       px += rx * u.side * POLICE.boxOffset;
       pz += rz * u.side * POLICE.boxOffset;
     }
+    // 5E: the aim point stays on the road (the target's own line through a hairpin, never the
+    // drop beyond it), and no unit chases faster than the circuit lets it take the coming corner:
+    // on the mountain they were following the target straight off the outside of the bends
+    const W = this.world;
+    const hit = W.nearestTrack(px, pz, this.aimHit);
+    if (hit) {
+      const lim = W.halfWidth - 1.1;
+      if (Math.abs(hit.offset) > lim) {
+        const q = W.samples[hit.index];
+        const o = Math.sign(hit.offset) * lim;
+        px = q.x + q.nx * o;
+        pz = q.z + q.nz * o;
+      }
+    }
+    const bendK = clamp(Math.abs(W.samples[c.trackIndex]?.curv ?? 0) * (W.field ? 60 : 35), 0, 1); // 0 straight .. 1 tight bend
+    const vLimit = u.driver.cornerV * (1.04 + 0.06 * (1 - bendK)) + (dist < 10 && role === 'rear' ? 2 : 0);
+    wantV = Math.min(wantV, vLimit);
     const err = wrapAngle(Math.atan2(px - s.x, pz - s.z) - s.yaw);
     const chaseSteer = clamp(-err * 2.4, -1, 1);
-    const w = smoothstep(POLICE.engageRange, POLICE.engageRange * 0.45, dist);
+    // in a tight bend the racing line steers; pursuit steering only nudges
+    const w = smoothstep(POLICE.engageRange, POLICE.engageRange * 0.45, dist) * (1 - 0.55 * bendK);
     c.input.steer = clamp(c.input.steer * (1 - w) + chaseSteer * w, -1, 1);
     const dv = wantV - s.speed;
     // keep the circuit's own braking for corners; otherwise chase the target's speed
-    if (c.input.brake < 0.2 || dist < 18) {
+    if (s.speed > vLimit + 1.5) {
+      c.input.throttle = 0;
+      c.input.brake = Math.max(c.input.brake, clamp((s.speed - vLimit) / 6, 0.2, 0.9));
+    } else if (c.input.brake < 0.2 || dist < 18) {
       if (dv > 0) {
         c.input.throttle = clamp(0.4 + dv * 0.3, 0, 1);
         c.input.brake = 0;
@@ -894,6 +915,7 @@ export class Pursuit {
   }
 
   // pseudo cars standing for obstacles, so drivers steer around work zones and roadblocks
+  private aimHit = { index: 0, offset: 0, s: 0 };
   private pseudo: RaceCar[] = [];
   private trafficFor(c: RaceCar): RaceCar[] {
     void c;

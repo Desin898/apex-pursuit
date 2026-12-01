@@ -93,6 +93,19 @@ kbd { font: 600 12px/1 var(--font); letter-spacing: .02em; min-width: 26px; padd
 #loading .track { height: 3px; background: var(--line); border-radius: 3px; overflow: hidden; }
 #loading .track i { display: block; height: 100%; width: 0; background: var(--accent); box-shadow: 0 0 12px var(--accent); transition: width .3s var(--ease); }
 #loading .status { display: flex; justify-content: space-between; }
+/* 5E: title screen: the loading art stays, the bar goes, a press-to-start prompt pulses; after a
+   few idle seconds the trailer fades in over the art */
+#loading video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s var(--ease); pointer-events: none; }
+#loading.film video { opacity: 1; }
+#loading.film .shade { opacity: .45; }
+#loading.film .box { opacity: 0; transition: opacity .8s var(--ease); }
+#loading .shade { transition: opacity 1.2s var(--ease); }
+#loading.ready .tip, #loading.ready .track, #loading.ready .status { display: none; }
+#loading.ready { cursor: pointer; }
+#loading .press { position: absolute; left: 0; right: 0; bottom: calc(var(--gutter) + 6px); text-align: center; font-size: var(--t-lg); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); text-shadow: 0 2px 18px rgba(0,0,0,.8); opacity: 0; pointer-events: none; }
+#loading.ready .press { opacity: 1; animation: press-pulse 2.2s ease-in-out infinite; }
+#loading .press kbd { display: inline-block; min-width: 1.9em; padding: .12em .5em; margin: 0 .35em; border: 1px solid var(--ink-2); border-radius: 6px; font: inherit; letter-spacing: 0; background: rgba(11,21,23,.55); }
+@keyframes press-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 
 /* ── Home ──────────────────────────────────────────────────────────────── */
 #home .hero { position: absolute; inset: 0; background: center right/cover no-repeat; transition: opacity 1.6s var(--ease); }
@@ -766,6 +779,7 @@ kbd { font: 600 12px/1 var(--font); letter-spacing: .02em; min-width: 26px; padd
 <!-- Loading -->
 <section id="loading" class="page on" aria-label="Loading">
   <div class="art" id="loading-art"></div>
+  <video id="loading-video" src="art/attract.mp4" muted loop playsinline preload="auto" aria-hidden="true"></video>
   <div class="shade"></div>
   <div class="box">
     <div class="brand">Apex<br><span>Pursuit</span></div>
@@ -773,6 +787,7 @@ kbd { font: 600 12px/1 var(--font); letter-spacing: .02em; min-width: 26px; padd
     <div class="track"><i id="loading-bar"></i></div>
     <div class="status"><span class="label" id="loading-status">Building the proving grounds</span><span class="label num" id="loading-pct">0%</span></div>
   </div>
+  <div class="press" id="loading-press"></div>
 </section>
 
 <div id="fade"></div>

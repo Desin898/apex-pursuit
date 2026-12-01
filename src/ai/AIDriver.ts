@@ -38,6 +38,8 @@ export class AIDriver {
   wetK = 1;
   /** ceiling on grip use (police may push harder than rivals) */
   gripCap = AI.maxGrip;
+  /** 5E: the speed this driver wants for the road just ahead (its corner speed), m/s */
+  cornerV = 1e9;
 
   constructor(private world: WorldData, private line: RacingLine, readonly style: Style, public level: Level, seed: number) {
     this.rand = rng(seed);
@@ -178,6 +180,7 @@ export class AIDriver {
     const rate = sinceGo < 9 ? AI.laneRate * 0.3 : AI.laneRate; // no darting about in the start scrum
     this.lane += clamp(want - this.lane, -rate * dt, rate * dt);
     this.lane = clamp(this.lane, -(hw - 1.1) - lineHere, hw - 1.1 - lineHere);
+    this.cornerV = vT;
     if (vT > vCap) vT = Math.max(vCap, 4);
 
     // ── Pedals ──

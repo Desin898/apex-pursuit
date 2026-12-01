@@ -130,6 +130,62 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 5E: a title screen, a Forza-style chase camera, and a smoother Heat 3
+
+### Title screen and attract film
+The game now opens on the Cycles still from the trailer (the black GT3 RS at blue hour) while it
+loads. When loading is done, the bar goes and a pulsing prompt appears: **Press Enter to start**, or
+**Press ✕ / A to start** when a controller is connected (the prompt follows the pad you plug in).
+Clicking also starts. If nobody answers for 2.5 seconds, the trailer fades in over the still and
+loops, muted, until someone presses a key, a button or clicks; then the home menu opens. The key
+press that leaves the title screen is not passed on to the menu.
+
+The film is `art/attract.mp4` (720p, about 6 MB), played from next to the page. Without it (an old
+folder, a blocked file), the title screen simply keeps the still.
+
+![Title screen](docs/5e/title.png)
+![The trailer playing behind the prompt](docs/5e/title-film.png)
+
+### Chase near, framed like Forza Horizon
+Chase near now sits where Forza Horizon's close chase camera does: right behind the car, higher
+(2.2 m) and closer (4.6 m), looking down over the roof at the car itself rather than far down the
+road, with the car filling the lower middle of the screen. It stays almost locked behind the car
+(less swing in a drift), uses a narrower field of view that widens less with speed, and moves like a
+camera on a soft arm: it drops back a little as the car pulls away and closes in (and rises a touch)
+under hard braking. Chase far is unchanged. All of it is in `CAMERA` in `src/config.ts`
+(`chaseDistance`, `chaseHeight`, `chaseAim`, `chaseSurge`...).
+
+![Chase near](docs/5e/chase-near.jpg)
+
+The GT3 RS's own numbers were checked against the real car: 0–100 km/h in 3.1 s (real: 3.2 s),
+0–200 km/h in 10.6 s (real: 10.6 s), and 100–0 km/h in about 26 m, so the acceleration and
+braking were left as they were; the new camera movement is what makes them feel heavier.
+
+### Heat 3 and the police: less work per frame, no hitch when they arrive
+- The roadblock's SWAT vans used to be built the moment the first roadblock went up (Heat 3): new
+  meshes, textures and shaders in the middle of a frame. Four are now built with the race, and every
+  police model (all levels of detail), the vans, the drops and the obstacles are compiled and their
+  textures sent to the GPU before the start.
+- Fewer real flashing lights: Ultra and High use 2 (were 4 and 3), Medium 1. Each one was paid for
+  by every pixel on screen for the whole race; the glowing road cards do the rest of the look.
+- Police cars drop their small parts from 40 m (was 60 m): six units close by were about 300 draw
+  calls.
+- The helicopter searchlight's real shadow uses a 1024 map on Ultra too (was 2048).
+
+### Police on the mountain stay on the road
+Inside the chase range, a unit used to aim straight at its target and chase its speed, so in
+Hanagiri's hairpins it followed the target off the outside of the bend. Now the aim point is kept on
+the road, no unit chases faster than the racing line's speed for the corner coming up (a little more
+on straights), and in tight bends the racing line does most of the steering. In the 10-minute
+pursuit audit on Hanagiri, units written off fell from 5 to 1, and some unit was within 60 m of its
+target 68 % of the time (was 51 %).
+
+### Tyres
+Checked from a low camera beside the road at speed: the GT3 RS's tyres sit on the road, round, with
+no gap or sinking.
+
+![Tyres from road level](docs/5e/tyres.jpg)
+
 ## New in Phase 5D.2: a real aurora, planted tyres, two glitches fixed, and a police force that works on Hanagiri
 
 ### Northern lights, only in a few places
