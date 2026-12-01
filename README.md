@@ -130,6 +130,59 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 6A: real skies, real materials and baked shadows on Hanagiri (Blender + Poly Haven)
+
+All the new assets are from **Poly Haven** (https://polyhaven.com), CC0 (public domain). Blender did the
+heavy work on the player's PC overnight; the game only loads the results.
+
+### Real photographed skies
+Hanagiri's sky now has a real sky photo (an HDRI, cut to the sky half and stored as a 2048-pixel
+WebP) behind the game's own drawn clouds, sun, moon, stars, shooting stars and northern lights:
+
+| Time | Clear | Cloudy | Rain / Snow |
+|---|---|---|---|
+| Dusk | Qwantani Dusk 2 | Belfast Sunset | Kloppenheim 01 (overcast) |
+| Night | Kloppenheim 02 (stars) | Kloppenheim 07 (overcast) | Kloppenheim 07 |
+
+Each photo is turned so its sun (or moon) sits where the game's is, and recoloured to the game's own
+colours for that time and weather (so the land, the fog and the light still match). At night the photo
+is fainter, so the drawn stars and aurora lead. The car paint and the wet road reflect it too (the
+reflection map is rebuilt once the photo has loaded). Only one or two photos are in video memory at a
+time (about 13 MB each with mipmaps).
+
+![The skies: clear dusk, cloudy dusk, rain, clear night with the aurora, snow at night](docs/6a/skies.jpg)
+
+### Real materials
+- **The road:** Poly Haven's Asphalt 02 (colour and surface bumps) at about 2.5 m per repeat.
+- **The land, up close:** within about 150 m of the camera, real forest floor, rock face (on the
+  steep ground) and snow detail is mixed into the land's own colours: the photo gives the light and
+  shade, the game keeps the hues. Further away it fades out, so there is no visible tiling.
+
+### Soft shadows baked in Blender
+Blender (Cycles, GPU) baked ambient occlusion for the land, the road and the shoulders, 120 m either
+side of the whole 10 km road, from the game's own scenery: under trees and rocks, along guardrails
+and walls, round houses. 70 tiles of 256 m; two layers (within 3 m: contact shadows at 0.5 m per
+pixel; within 14 m: sky shadow at 1 m per pixel), packed into two grey atlases (about 0.4 MB to
+download, about 30 MB of video memory as one-channel textures). They darken the sky light and
+reflections, and a little of the sun and headlight light. They work in every time and weather.
+
+![Without (top) and with (bottom) the baked shadows](docs/6a/ground-shadows-before-after.jpg)
+
+How it was made (all in `tools/`):
+1. `tools/blender/export_scene.py` copies Hanagiri's scenery out of the running game (world space).
+2. `tools/blender/bake_hanagiri.py` (run by `bake_hanagiri.bat`, Blender 5.3 in the background, no
+   internet needed) rebuilds it in Blender, splits the ground into tiles and bakes them; it also
+   makes game-sized copies of the Poly Haven skies and materials. About 7 s per tile on an RTX 3050.
+3. `tools/prep6a.py` packs the tiles into the atlases and grades and crops the skies.
+
+Costs: the land and road do three more texture reads per pixel for the shadows and up to five for the
+close-up detail; no new draw calls. About 90 MB more video memory in all.
+
+### Not done yet
+- The houses (roof tiles, planks, walls) still use their own materials; the Poly Haven ones are
+  downloaded for a later pass.
+- The other venues keep the drawn sky.
+
 ## New in Phase 5E: a title screen, a Forza-style chase camera, and a smoother Heat 3
 
 ### Title screen and attract film

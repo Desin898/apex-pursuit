@@ -10,6 +10,8 @@
 // The bolts are a separate ribbon mesh so the hills can hide them.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { PHOTO_SKIES } from './photoSkies.data';
+import { assetUrl } from '../ui/art';
 
 const MET = 5; // shooting stars at once
 
@@ -63,6 +65,10 @@ const FRAG = /* glsl */ `
   uniform float uSunDisc, uMoon, uTime, uCover, uStars, uFlash, uAurora;
   uniform vec3 uCloudLit, uCloudDark, uCloudRim, uFlashDir;
   uniform vec2 uWind;
+  // 6A: a real photographed sky (Poly Haven), graded to this look's colours
+  uniform sampler2D uPhoto;
+  uniform float uPhotoK, uPhotoRot, uPhotoRows;
+  uniform vec3 uPhotoHor, uPhotoTop;
   uniform vec4 uMetA[${MET}];
   uniform vec4 uMetB[${MET}];
   varying vec3 vDir;
@@ -117,6 +123,18 @@ const FRAG = /* glsl */ `
     float g = max(0.0, dot(d, uSunDir));
     float low = 1.0 - smoothstep(0.0, 0.45, h);        // the glow hugs the horizon
     c += uGlow * (pow(g, 300.0) * 2.5 + pow(g, 24.0) * 0.9 + pow(g, 5.0) * 0.45 * (0.4 + 0.6 * low) + pow(g, 1.5) * 0.12 * low);
+    // ── 6A: the photographed sky, recoloured to this look (its clouds and light, our palette) ──
+    if (uPhotoK > 0.001 && h > -0.08) {
+      float pu = fract(atan(d.x, -d.z) / 6.2831853 + 0.5 + uPhotoRot);
+      float pv = (0.5 - asin(clamp(h, -1.0, 1.0)) / 3.14159265) / uPhotoRows;
+      vec3 ph = texture2D(uPhoto, vec2(pu, 1.0 - min(pv, 0.995))).rgb;
+      float tH = pow(smoothstep(-0.02, 0.85, h), 0.55);
+      vec3 grade = mix(uHorizon / max(uPhotoHor, vec3(0.002)), uTop / max(uPhotoTop, vec3(0.002)), tH);
+      vec3 pc = ph * grade;
+      // keep a little of the game's own sun glow on top, so the light on the land still matches
+      pc += uGlow * pow(g, 24.0) * 0.4;
+      c = mix(c, pc, uPhotoK * smoothstep(-0.08, 0.02, h));
+    }
 
     // ── night: stars and the Milky Way ──
     float above = smoothstep(-0.02, 0.12, h);
@@ -357,6 +375,12 @@ export class SkyDome {
         uCloudDark: { value: new THREE.Color() },
         uCloudRim: { value: new THREE.Color() },
         uWind: { value: new THREE.Vector2(0.006, 0.0025) },
+        uPhoto: { value: null as THREE.Texture | null },
+        uPhotoK: { value: 0 },
+        uPhotoRot: { value: 0 },
+        uPhotoRows: { value: 0.5625 },
+        uPhotoHor: { value: new THREE.Vector3(1, 1, 1) },
+        uPhotoTop: { value: new THREE.Vector3(1, 1, 1) },
         uMetA: { value: mk() },
         uMetB: { value: mk() },
       },
@@ -410,6 +434,46 @@ export class SkyDome {
     u.uStars.value = l.stars;
     this.starK = l.stars;
   }
+
+  /**
+   * 6A: show a Poly Haven sky photo (see photoSkies.data.ts), turned so its sun or moon sits where
+   * the game's is, graded to the current look, at strength k (0 = the drawn sky only). Photos are
+   * loaded on first use and kept (two at most, ~4 MB of video memory each).
+   */
+  setPhoto(name: string | null, k: number): void {
+    const u = this.mat.uniforms;
+    const meta = name ? PHOTO_SKIES[name] : undefined;
+    if (!name || !meta || k <= 0.001) {
+      u.uPhotoK.value = 0;
+      return;
+    }
+    let tex = this.photos.get(name);
+    if (!tex) {
+      tex = new THREE.TextureLoader().load(assetUrl(`ph-sky-${name}`), () => this.onPhoto?.());
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.anisotropy = 4;
+      this.photos.set(name, tex);
+      if (this.photos.size > 2) {
+        const [old] = this.photos.keys();
+        if (old !== name) {
+          this.photos.get(old)!.dispose();
+          this.photos.delete(old);
+        }
+      }
+    }
+    const sd = u.uSunDir.value as THREE.Vector3;
+    const az = Math.atan2(sd.x, -sd.z) / (Math.PI * 2);
+    u.uPhoto.value = tex;
+    u.uPhotoRot.value = meta.sunU - (az + 0.5);
+    u.uPhotoRows.value = meta.rows;
+    (u.uPhotoHor.value as THREE.Vector3).set(...meta.hor);
+    (u.uPhotoTop.value as THREE.Vector3).set(...meta.top);
+    u.uPhotoK.value = k;
+  }
+  private photos = new Map<string, THREE.Texture>();
+  /** called when a sky photo has loaded (the reflections are rebuilt with it) */
+  onPhoto: (() => void) | null = null;
 
   /** 5D.1: 0..1 the northern lights */
   setAurora(k: number): void {

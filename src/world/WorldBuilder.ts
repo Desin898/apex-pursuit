@@ -3,6 +3,8 @@
 // barriers, buildings, billboards, trees and the distant mountain ring.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { assetUrl } from '../ui/art';
+import { addGroundAO, loadGroundAO } from './hanagiri/GroundAO';
 import { bakeMaterials } from './MaterialBaker';
 import { HILL_FOG, buildTerrain } from './Terrain';
 import { buildVegetation, VegetationVisuals } from './Vegetation';
@@ -295,6 +297,34 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
   }
   // 5A: a mountain road has a paved shoulder, painted lines, guard rails and rock cuttings
   if (mountain) buildMountainRoadside(scene, world, baked, mats.paved);
+  if (mountain) {
+    // 6A: a real asphalt (Poly Haven, CC0) on the mountain road, about 2.5 m per repeat, and the
+    // shadows Blender baked for the land, the road and the shoulders
+    const road = mats.road;
+    const along = 14 / 2.5;
+    const across = (world.halfWidth * 2) / 2.5;
+    const tl = new THREE.TextureLoader();
+    const col = tl.load(assetUrl('ph-road-col'), () => {
+      road.map = col;
+      road.color.setScalar(1);
+      road.needsUpdate = true;
+    });
+    col.colorSpace = THREE.SRGBColorSpace;
+    const nrm = tl.load(assetUrl('ph-road-nrm'), () => {
+      road.normalMap = nrm;
+      road.normalScale.set(0.9, 0.9);
+      road.needsUpdate = true;
+    });
+    for (const t of [col, nrm]) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(across, along);
+      t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    }
+    loadGroundAO();
+    addGroundAO(mats.terrain);
+    addGroundAO(mats.road);
+    for (const m of mats.paved) addGroundAO(m);
+  }
   // 5B: snow lying on the road in the Snow weather (the same map the tyres read)
   buildRoadSnowMesh(scene, world);
   // 5D: the petal carpet in the sakura tunnels

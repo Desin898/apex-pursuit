@@ -13,6 +13,7 @@
 //   · snow above the snow line and on the flatter ground, thicker in the snow weather.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { assetUrl } from '../../ui/art';
 import type { BakedSet } from '../MaterialBaker';
 import { HILL_FOG } from '../Terrain';
 import type { WorldData } from '../WorldData';
@@ -67,7 +68,7 @@ export function buildMountainTerrain(world: WorldData, grass: BakedSet, rock: Ba
   const hAt = (i: number, k: number) => H[Math.min(F.nz - 1, Math.max(0, k)) * F.nx + Math.min(F.nx - 1, Math.max(0, i))];
 
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
-  const uniforms = { tGrass: { value: grass.map }, tRock: { value: rock.map }, tRockN: { value: rock.normal } };
+  const uniforms = { tGrass: { value: grass.map }, tRock: { value: rock.map }, tRockN: { value: rock.normal }, ...detailUniforms() };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, mountainUniforms);
     sh.vertexShader = sh.vertexShader
@@ -82,6 +83,8 @@ export function buildMountainTerrain(world: WorldData, grass: BakedSet, rock: Ba
         uniform sampler2D tGrass;
         uniform sampler2D tRock;
         uniform float uSnowLine, uSnowCover, uPetals;
+        uniform sampler2D tDGround, tDRock, tDSnow;
+        uniform float uDK;
         float mSnow;
         float mvn(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -133,6 +136,19 @@ export function buildMountainTerrain(world: WorldData, grass: BakedSet, rock: Ba
           mSnow = clamp(max(line, uSnowCover * smoothstep(0.25, 0.6, macro * 0.6 + fine * 0.4 + uSnowCover * 0.35)) * hold, 0.0, 1.0);
           vec3 snow = vec3(0.9, 0.93, 0.98) * (0.93 + 0.07 * fine);
           alb = mix(alb, snow, mSnow);
+          // 6A: real close-up detail from Poly Haven photo materials (CC0): forest floor, rock face
+          // and snow, at their true size, fading in over the last 150 m. Divided by each texture's
+          // mean colour, so they only add detail and keep the land's own colours.
+          float dk = uDK * (1.0 - smoothstep(35.0, 150.0, camD));
+          if (dk > 0.001) {
+            vec3 dG = texture2D(tDGround, vTW.xz / 3.2).rgb / vec3(0.1519, 0.1089, 0.0632);
+            vec3 dR = (texture2D(tDRock, vTW.zy / 5.0).rgb * bw.x + texture2D(tDRock, vTW.xz / 5.0).rgb * bw.y + texture2D(tDRock, vTW.xy / 5.0).rgb * bw.z) / vec3(0.2322, 0.1461, 0.0839);
+            vec3 dS = texture2D(tDSnow, vTW.xz / 3.0).rgb / vec3(0.381, 0.3781, 0.3902);
+            vec3 det = mix(mix(dG, dR, rockW), dS, mSnow);
+            // keep the hue of the land; take mostly the light and shade of the photo
+            det = mix(vec3(dot(det, vec3(0.299, 0.587, 0.114))), det, 0.35);
+            alb *= mix(vec3(1.0), clamp(det, 0.25, 2.2), dk * 0.85);
+          }
           diffuseColor.rgb *= alb;
         }`,
       )
@@ -149,7 +165,7 @@ export function buildMountainTerrain(world: WorldData, grass: BakedSet, rock: Ba
       )
       .replace('#include <fog_fragment>', HILL_FOG);
   };
-  mat.customProgramCacheKey = () => 'mountain-terrain-5a';
+  mat.customProgramCacheKey = () => 'mountain-terrain-6a';
 
   const group = new THREE.Group();
   group.name = 'terrain';
@@ -231,4 +247,23 @@ function chunkGeometry(ci: number, ck: number, cw: number, chh: number, step: nu
   g.setIndex(idx);
   g.computeBoundingSphere();
   return g;
+}
+
+/** 6A: Poly Haven detail textures for the land (loaded in the background; off until they are in) */
+function detailUniforms() {
+  const u = { tDGround: { value: null as THREE.Texture | null }, tDRock: { value: null as THREE.Texture | null }, tDSnow: { value: null as THREE.Texture | null }, uDK: { value: 0 } };
+  let n = 0;
+  const load = (name: string, key: 'tDGround' | 'tDRock' | 'tDSnow') => {
+    const t = new THREE.TextureLoader().load(assetUrl(name), () => {
+      if (++n === 3) u.uDK.value = 1;
+    });
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    u[key].value = t;
+  };
+  load('ph-verge-col', 'tDGround');
+  load('ph-cliff-col', 'tDRock');
+  load('ph-snow-col', 'tDSnow');
+  return u;
 }

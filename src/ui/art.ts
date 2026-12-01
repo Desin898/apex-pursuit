@@ -5,3 +5,8 @@ export function artUrl(key: ArtKey): string {
   const inline = (window as unknown as { __APEX_ART__?: Record<string, string> }).__APEX_ART__;
   return inline && inline[key] ? inline[key] : `art/${key}.webp`;
 }
+
+/** 6A: any other image in art/ (Poly Haven skies and materials, Hanagiri's baked ground shadows) */
+export function assetUrl(name: string): string {
+  return artUrl(name as ArtKey);
+}

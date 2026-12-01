@@ -554,6 +554,15 @@ export class Environment {
     v.sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - Math.max(2, p.sunElev)), THREE.MathUtils.degToRad(p.sunAz));
     (v.sky.material.uniforms.sunPosition.value as THREE.Vector3).copy(v.sunDir);
     this.sky.setLook({ top: p.top, horizon: p.horizon, glow: p.glow, sunCol: 0xffe2a8, sunDisc: p.sunDisc, moon: p.moon ? 1 : 0, cover: p.cover, cloudLit: p.cloudLit, cloudDark: p.cloudDark, cloudRim: p.cloudRim, stars: p.stars }, v.sunDir);
+    // 6A: on Hanagiri, a real photographed sky behind the drawn clouds, stars and aurora
+    if (snowLook.mountain) {
+      const night = c.time === 'night' || (c.time === 'dynamic' && this.dynT > 0.55);
+      const grey = c.weather === 'rain' || c.weather === 'snow';
+      const name = night ? (c.weather === 'clear' ? 'night_clear_alt' : 'night_overcast') : grey ? 'dusk_overcast' : c.weather === 'cloudy' ? 'dusk_alt' : 'dusk_clear';
+      // at night the photo stays faint (the drawn stars and aurora lead); in rain and snow the
+      // drawn cloud deck covers most of it anyway
+      this.sky.setPhoto(name, night ? 0.55 : 0.85);
+    } else this.sky.setPhoto(null, 0);
     this.sky.setStorm(c.weather === 'rain' ? 0.35 + 0.65 * this.rainK : 0);
     this.sky.setQuality(this.quality);
     // 5D.1: the northern lights: strong on a clear night, faint after sunset, glowing through the
@@ -579,6 +588,12 @@ export class Environment {
     fog.color.setHex(p.fog);
     fog.density = p.fogD;
     // a dusk-to-night race steps its reflection map in quarters (each one is cached)
+    // 6A: the reflections include the sky photo; rebuild them once it has loaded
+    this.sky.onPhoto = () => {
+      for (const t of this.envCache.values()) t.dispose();
+      this.envCache.clear();
+      scene.environment = this.envMap(c.time === 'dynamic' ? presetFor(c, Math.round(this.dynT * 4) / 4) : p);
+    };
     scene.environment = this.envMap(c.time === 'dynamic' ? presetFor(c, Math.round(this.dynT * 4) / 4) : p);
     scene.environmentIntensity = p.envI;
     // the old flat cloud deck gives way to the sky's own clouds (4G)

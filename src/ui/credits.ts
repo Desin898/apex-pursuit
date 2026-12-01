@@ -2,6 +2,11 @@
 // While the sky pano (CC-BY-NC-SA-4.0) is in the game, the game must stay non-commercial.
 export const CREDITS: { what: string; line: string; url: string }[] = [
   {
+    what: 'Hanagiri skies, asphalt, rock, snow and forest-floor detail',
+    line: 'Skies: Qwantani Dusk 2, Belfast Sunset, Kloppenheim 01, 02 and 07 (Pure Sky). Materials: Asphalt 02, Rock Face 03, Snow 02, Forest Ground 04. All from Poly Haven (https://polyhaven.com), CC0 (public domain): thank you to Poly Haven and its artists.',
+    url: 'https://polyhaven.com',
+  },
+  {
     what: 'Hanagiri spruces and bare birches',
     line: 'This work is based on "Snow Pine Tree and Bush Pack LOWPOLY" (https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500) by EFX (https://sketchfab.com/evan4129) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
     url: 'https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500',
