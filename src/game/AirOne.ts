@@ -591,7 +591,7 @@ export class AirOne {
     this.dropT = POLICE.dropEvery[level] * (0.8 + this.rand() * 0.4);
     // what (6C: from Heat 2): smoke and spikes at Heat 2; shock charges join at 3; more at 5
     const r = this.rand();
-    const kind: DropKind = level <= 2 ? (r < 0.6 ? 'smoke' : 'spikes') : level === 3 ? (r < 0.42 ? 'smoke' : r < 0.75 ? 'spikes' : 'charge') : r < 0.36 ? 'smoke' : r < (level >= 5 ? 0.56 : 0.68) ? 'spikes' : 'charge';
+    const kind: DropKind = level <= 2 ? 'smoke' : level === 3 ? (r < 0.6 ? 'smoke' : r < 0.85 ? 'spikes' : 'charge') : r < 0.36 ? 'smoke' : r < (level >= 5 ? 0.56 : 0.68) ? 'spikes' : 'charge';
     const count = kind === 'charge' ? (level >= 5 ? 2 + (this.rand() < 0.4 ? 1 : 0) : 1) : 1;
     const ok = this.dropAhead(t, kind, count);
     if (ok && this.radioT > 7) {

@@ -130,6 +130,26 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 6D: police you can outrun (moderate, real-police feel)
+
+6C made the police too much. Now:
+- **No SWAT vans in the chase.** The chase is patrol cars (2 / 3 / 3 / 4 / 4 by Heat) and unmarked
+  cars (from Heat 3); the SWAT vans only stand at roadblocks.
+- **They chase everyone.** Every racer is fair game, the AI rivals as much as the players (online
+  too): each player draws the nearest unit first, the rest of the force spreads over the field.
+  Heat comes from the police chasing a player, not from them chasing rivals.
+- **Moderate Heat.** It builds more slowly (0.016 per second in sight, 0.006 per second over time;
+  a speed camera adds 0.3).
+- **Room to get away.** Fewer units sent ahead to cut you off (1 / 1 / 1 / 2 / 2); rams come in a
+  little slower and PIT attempts are rarer, so a good driver can dodge and sprint clear.
+- **Spike strips you can see coming,** and fewer of them: ground strips from Heat 4 (every 34 s),
+  each with a cone and a blinking red lamp at both ends. Air One drops only smoke at Heat 2; spikes
+  and charges from Heat 3, every 16 / 13 / 10 / 8 s at Heat 2 / 3 / 4 / 5.
+- **Tyres recover:** a ground strip's flat lasts 4 s, Air One's 9 s (it used to last to the end of
+  the lap, minutes on Hanagiri).
+- Roadblocks from Heat 2 on Hanagiri, Heat 3 on the Proving Grounds. The police still join early
+  (6C) and still steer round each other and the rivals.
+
 ## New in Phase 6C: a harder, coordinated police force
 
 Players found the police easy to shake: units bumped into rivals and each other, the helicopter's

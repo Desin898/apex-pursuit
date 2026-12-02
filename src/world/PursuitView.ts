@@ -99,6 +99,7 @@ export class PursuitView {
   private obs = new Map<number, ObsVis>();
   /** 5D.2: the barricade's lamps (one material shared by every barricade: they blink together) */
   private barLamp: THREE.MeshStandardMaterial | null = null;
+  private spikeLamp: THREE.MeshStandardMaterial | null = null;
   private gantries: { flash: THREE.MeshStandardMaterial; led: THREE.MeshStandardMaterial; flashT: number }[] = [];
   private breakers: BreakerVis[] = [];
   readonly heli: Helicopter;
@@ -893,8 +894,24 @@ export class PursuitView {
       mesh.scale.x = o.hl * 2;
       mesh.castShadow = true;
     } else {
-      mesh = new THREE.Mesh(g.spikes, m.spikes);
-      mesh.scale.x = o.hl * 2;
+      // 6D: a spike strip you can see coming: the strip, a cone and a blinking red lamp at each end
+      const grp = new THREE.Group();
+      const strip = new THREE.Mesh(g.spikes, m.spikes);
+      strip.scale.x = o.hl * 2;
+      grp.add(strip);
+      if (!this.spikeLamp) {
+        this.spikeLamp = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff2020, emissiveIntensity: 3, roughness: 0.4 });
+      }
+      for (const sd of [-1, 1]) {
+        const cone = new THREE.Mesh(g.cone, m.cone);
+        cone.position.set(sd * (o.hl + 0.5), 0.35, 0);
+        grp.add(cone);
+        const lamp = new THREE.Mesh(g.puck, this.spikeLamp);
+        lamp.scale.set(0.6, 0.6, 0.6);
+        lamp.position.set(sd * (o.hl + 0.5), 0.78, 0);
+        grp.add(lamp);
+      }
+      mesh = grp;
     }
     mesh.position.set(o.x, groundHeight(o.x, o.z), o.z);
     mesh.rotation.y = yaw;
@@ -908,6 +925,7 @@ export class PursuitView {
     const p = this.pursuit;
     // 5D.2: the barricades' amber lamps blink together
     if (this.barLamp) this.barLamp.emissiveIntensity = (time * 1.4) % 1 < 0.5 ? 2.5 + 4 * this.night : 0.2;
+    if (this.spikeLamp) this.spikeLamp.emissiveIntensity = (time * 2.2) % 1 < 0.5 ? 6 + 6 * this.night : 0.3;
     // gantry lights: red LED while the cameras are live, white flash on a capture
     for (const gt of this.gantries) {
       gt.flashT = Math.max(0, gt.flashT - dt);

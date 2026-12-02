@@ -383,11 +383,15 @@ export class Pursuit {
     const lead = this.leaderFar();
     let best: RaceCar | null = null;
     let bd = 1e9;
-    for (const h of humans) {
-      if (h.finished && h.isPlayer) continue;
+    // 6D: every racer is fair game, the AI rivals as much as the players (online too): each unit
+    // goes for the nearest one that isn't already being chased, so the police spread out
+    for (const h of this.race.cars) {
+      if (h.finished || h.gone) continue;
       const others = this.units.filter((o) => o !== u && o.active && o.target === h).length;
-      let d = Math.abs(this.trackGap(u.car, h)) + others * 45 * this.scale;
-      if (h === lead) d -= 380 * this.scale;
+      let d = Math.abs(this.trackGap(u.car, h)) + others * 140 * this.scale;
+      // players first (each player draws the nearest unit), then the rest spread over the field
+      if (humans.includes(h)) d -= 320 * this.scale;
+      if (h === lead) d -= 150 * this.scale;
       if (d < bd) {
         bd = d;
         best = h;
@@ -510,7 +514,8 @@ export class Pursuit {
     const leader = humans.reduce((a, b) => (race.distanceOf(b) > race.distanceOf(a) ? b : a));
     // Heat: long chases warm it, being out of sight cools it
     if (this.cooldown > 0) this.cooldown -= dt;
-    const anySees = this.units.some((u) => u.active && u.sees) || this.heli.sees;
+    // 6D: Heat is the players' (the police chase the AI rivals too, but that doesn't heat it up)
+    const anySees = this.units.some((u) => u.active && u.sees && u.target !== null && humans.includes(u.target)) || this.heli.sees;
     if (anySees && this.cooldown <= 0) {
       this.heat = Math.min(5.99, this.heat + POLICE.heatChase * dt);
       this.chaseTime += dt;
@@ -585,9 +590,9 @@ export class Pursuit {
       this.assignRoles(humans);
     }
 
-    // roadblocks and spike strips ahead of the leader (6C: roadblocks from Heat 2, spikes from
-    // Heat 3, on every map; they were Heat 3 and 4)
-    if (lvl >= 2 && this.cooldown <= 0) {
+    // roadblocks and spike strips ahead of the leader (6D: roadblocks from Heat 2 on the long
+    // mountain lap, Heat 3 on the short circuit; spikes from Heat 4)
+    if (lvl >= (this.scale > 1.2 ? 2 : 3) && this.cooldown <= 0) {
       this.roadblockT -= dt;
       if (this.roadblockT <= 0 && !this.obstacles.some((o) => o.group === 'roadblock' && !o.broken)) {
         this.roadblockT = POLICE.roadblockEvery;
@@ -597,7 +602,7 @@ export class Pursuit {
         }
       }
     }
-    if (lvl >= 3 && this.cooldown <= 0) {
+    if (lvl >= 4 && this.cooldown <= 0) {
       this.spikeT -= dt;
       if (this.spikeT <= 0) {
         this.spikeT = POLICE.spikeEvery;
@@ -838,7 +843,7 @@ export class Pursuit {
       // ram: straight at the back of the car, faster than it
       px = ts.x - fx * 1.5;
       pz = ts.z - fz * 1.5;
-      wantV = ts.speed + 6 + clamp(dist * 0.4, 0, 14);
+      wantV = ts.speed + 3 + clamp(dist * 0.3, 0, 10); // 6D: a little gentler (was +6), so a good driver can shake it
     } else if (role === 'lead') {
       if (along > 5) {
         // rolling block: in front, in its lane, a little slower than it
@@ -854,7 +859,7 @@ export class Pursuit {
       }
     } else if (role === 'left' || role === 'right') {
       const sd = role === 'right' ? 1 : -1;
-      if (Math.abs(along) < 3.2 && Math.abs(lateral) < 3.6 && (this.time + u.id) % 7 < 1.2) {
+      if (Math.abs(along) < 3.2 && Math.abs(lateral) < 3.6 && (this.time + u.id) % 10 < 1.0) {
         // now and then a PIT: turn into the target's rear quarter
         px = ts.x - fx * 2 + rx * sd * 0.3;
         pz = ts.z - fz * 2 + rz * sd * 0.3;
@@ -1266,10 +1271,8 @@ export class Pursuit {
         const key = `${o.id}:${c.netId || c.id}`;
         if (!this.spiked.has(key) && !remote) {
           this.spiked.add(key);
-          if (o.lapLong) {
-            s.puncture = 999;
-            this.punctLap.set(c, { lap: c.lap.laps, t: 0 });
-          } else s.puncture = Math.max(s.puncture, POLICE.punctureTime);
+          // 6D: tyres recover after a while (Air One's strips used to flatten them to the end of the lap)
+          s.puncture = Math.max(s.puncture, o.lapLong ? POLICE.heliPunctureTime : POLICE.punctureTime);
           this.events.push({ type: 'spiked', mine });
           if (mine) this.radio('Dispatch: they hit the spikes! Tyres are shredded, move in.');
         }

@@ -450,22 +450,22 @@ export const POLICE = {
   boxOffset: 2.5, // sideways offset when trying to box the target in
   /** units on the road at each Heat level 1..5: [patrol sedans, heavy pickups, unmarked] (4B) */
   units: [
+    [2, 0, 0],
     [3, 0, 0],
-    [3, 1, 0],
-    [3, 1, 1],
-    [4, 1, 1],
-    [4, 2, 1],
-  ] as [number, number, number][], // 6C: one more unit at each Heat (was 2 / 3 / 4 / 5 / 6)
+    [3, 0, 1],
+    [4, 0, 1],
+    [4, 0, 2],
+  ] as [number, number, number][], // 6D: police cars only (the SWAT vans stay at the roadblocks); 2 / 3 / 4 / 5 / 6 by Heat
   damagePerHit: 0.06, // how much a hard knock (per m/s of impact over 2) dents a unit (looks only)
   spawnBehind: [90, 150], // reinforcements arrive this far behind the target, on the circuit
   respawnDelay: 10, // a wrecked unit is replaced after this long
   wreckSpeed: 2.2, // a unit stuck under this speed for `wreckTime` is written off
   wreckTime: 8,
   // ── Heat ──
-  heatTrap: 0.4, // a speed-trap flash
+  heatTrap: 0.3, // a speed-trap flash (6D: was 0.4)
   heatHit: 0.22, // ramming a police car (per hit over 4 m/s)
   heatBarrier: 0.06, // smashing a work-zone barrier
-  heatChase: 0.03, // per second while being chased in sight (6C: was 0.024)
+  heatChase: 0.016, // per second while being chased in sight (6D: moderate: 0.024 in 5D, 0.03 in 6C)
   heatCool: 0.03, // per second out of sight
   // ── Busted / Evade ──
   bustSpeed: 4.2, // 15 km/h
@@ -488,9 +488,11 @@ export const POLICE = {
   roadblockEvery: 38,
   spikeAhead: [150, 210],
   spikeLife: 22,
-  spikeEvery: 22,
+  spikeEvery: 34, // 6D: rarer (was 26 in 5D, 22 in 6C)
   spikeLength: 7.5,
   punctureTime: 4,
+  /** 6D: a flat from Air One's spike strip lasts this long (it lasted to the end of the lap) */
+  heliPunctureTime: 9,
   punctureGrip: 0.55, // grip multiplier while punctured
   punctureTorque: 0.6,
   breakerRadius: 30, // police this close behind a collapsing pursuit breaker are wrecked
@@ -521,7 +523,7 @@ export const POLICE = {
   heliBack: 45, // seconds away refuelling before it can come back
   heliSpikeMin: 6, // a helicopter spike puncture lasts until the end of the lap, at least this long
   punctureDrag: 1.1, // m/s² of extra drag with a flat (plus 0.012 × speed): a lower top speed
-  dropEvery: [0, 0, 10, 8, 6.5, 5], // seconds between drops by Heat level (6C: from Heat 2, more often)
+  dropEvery: [0, 0, 16, 13, 10, 8], // seconds between drops by Heat level (6D: from Heat 2, smoke only at 2)
   dropFall: [1.2, 2.1], // seconds a drop takes to land (with the warning marker showing)
   chargeArm: 1.15, // seconds a shock charge blinks on the road before it goes off
   chargeRadius: 4.8, // m: cars inside the ring get shoved
@@ -533,15 +535,15 @@ export const POLICE = {
   breakSpeed: 3.5,
   // ── 5D.2: a coordinated force, and the long mountain lap ──
   /** a unit this far behind its target (× the venue's scale) that can't see it is brought back */
-  respawnBehind: 230, // 6C: was 380: a unit left far behind is brought back into the chase sooner
+  respawnBehind: 300, // a unit left far behind out of sight is brought back into the chase (5D 380, 6C 230)
   /** interceptors join this far ahead of the car they are after (× scale), out of its sight */
   interceptAhead: [200, 320],
   /** at most this many units sent ahead to intercept, by Heat level 1..5 */
-  interceptors: [1, 2, 2, 3, 3], // 6C: more units cut off a runaway leader
+  interceptors: [1, 1, 1, 2, 2], // 6D: fewer cut-offs ahead: there must be a way through
   /** an interceptor waits for its target at this share of its speed (never under 12 m/s) */
   interceptPace: 0.45,
   /** Heat creeps up while the police are out and nobody has evaded them */
-  heatTime: 0.009, // 6C: was 0.0065
+  heatTime: 0.006, // 6D: was 0.0065 (5D), 0.009 (6C)
   /** a car leading the next by more than leadFocus m (× scale) draws the police to it, and Heat */
   leadFocus: 230,
   heatLead: 0.01,

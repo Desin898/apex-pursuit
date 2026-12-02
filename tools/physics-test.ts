@@ -914,7 +914,7 @@ import { policeVehicle } from '../src/game/Pursuit';
     res.push(`${kind === 'cruiser' ? 'patrol sedan' : kind === 'rammer' ? 'heavy pickup' : 'unmarked'} ${Number.isFinite(lapT) ? lapT.toFixed(1) + ' s' : 'did not finish'}`);
   }
   const firstOf = (col: number) => POLICE.units.findIndex((u) => u[col] > 0) + 1;
-  const order = firstOf(1) === 2 && firstOf(2) === 3; // 6C: a heavier force, a Heat sooner
+  const order = firstOf(1) === 0 && firstOf(2) === 3; // 6D: no SWAT vans in the chase (roadblocks only); unmarked from Heat 3
   check('police vehicles', ok && order, `${res.join(', ')} (from a standing start); pickup from Heat ${firstOf(1)}, unmarked from Heat ${firstOf(2)}`);
 }
 
@@ -1010,16 +1010,14 @@ import { policeVehicle } from '../src/game/Pursuit';
         dropped = true;
       }
       t += DT;
-      if (flatAt < 0 && me.s.puncture > 100) flatAt = t;
+      if (flatAt < 0 && me.s.puncture > 0) flatAt = t;
       if (flatAt > 0 && me.s.puncture > 0) topFlat = Math.max(topFlat, me.s.speed);
-      // the lap line (the car started mid-lap, so the lap counter is moved on by hand)
-      if (lapAt < 0 && flatAt > 0 && t > flatAt + 2.5) {
-        me.lap.laps = laps0 + 1;
-        lapAt = t;
-      }
       if (flatAt > 0 && me.s.puncture <= 0) clearedAt = t;
     }
-    check('Air One spike strip', flatAt > 0 && clearedAt > 0 && lapAt > 0 && Math.abs(clearedAt - Math.max(lapAt, flatAt + POLICE.heliSpikeMin)) < 0.1, `flat at ${flatAt.toFixed(1)} s, lap line at ${lapAt.toFixed(1)} s, tyres fixed at ${clearedAt.toFixed(1)} s; fastest on the flat ${(topFlat * 3.6).toFixed(0)} km/h`);
+    void lapAt;
+    void laps0;
+    // 6D: the flat lasts a fixed time now (it lasted to the end of the lap)
+    check('Air One spike strip', flatAt > 0 && clearedAt > 0 && Math.abs(clearedAt - flatAt - POLICE.heliPunctureTime) < 0.1, `flat at ${flatAt.toFixed(1)} s, tyres fixed at ${clearedAt.toFixed(1)} s (${POLICE.heliPunctureTime} s); fastest on the flat ${(topFlat * 3.6).toFixed(0)} km/h`);
   }
   // d) a shock charge: a car in the ring is shoved, spun and slowed; police are not
   {
@@ -1778,7 +1776,7 @@ import { clamp, wrapAngle } from '../src/core/math';
   }
   check(
     '5D.2: police on Hanagiri',
-    near / joined > 0.25 && blocks >= 2 && blockAhead === blocks && blockInPath === blocks && onRoad / Math.max(1, spawned) > 0.9 && worstY < 2.0 && p.level >= 4, // 6C: more units and Air One drops from Heat 2: a shock charge or a pile-up can lift a unit a little
+    near / joined > 0.25 && blocks >= 2 && blockAhead === blocks && blockInPath === blocks && onRoad / Math.max(1, spawned) > 0.9 && worstY < 2.0 && p.level >= 2, // 6D: a moderate Heat: it climbs slowly unless you push your luck
     `with the police out ${joined.toFixed(0)} s: one on your tail ${((near / joined) * 100).toFixed(0)} % of the time, Heat reached ${p.level}; ${blocks} roadblocks, ${blockAhead} of them 100-1100 m ahead of you and ${blockInPath} across their road; units on the road ${((onRoad / Math.max(1, spawned)) * 100).toFixed(1)} % of the time, never more than ${worstY.toFixed(2)} m off its surface; well clear in the lead for ${leadT.toFixed(0)} s, the police on you ${(leadOn / Math.max(1, leadT)).toFixed(1)} units against ${(otherOn / Math.max(1, leadT)).toFixed(1)} on everyone else`,
   );
   check('5D.2: a runaway leader draws the police', leadT < 5 || leadOn >= otherOn, `well clear in the lead for ${leadT.toFixed(0)} s: ${(leadOn / Math.max(1, leadT)).toFixed(1)} units on the leader, ${(otherOn / Math.max(1, leadT)).toFixed(1)} on the rest`);
