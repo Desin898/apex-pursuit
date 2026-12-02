@@ -37,14 +37,21 @@ export interface PursuitPacing {
 
 export function pursuitPacing(lapLength: number, laps: number): PursuitPacing {
   const n = Math.max(1, laps);
-  if (lapLength >= LONG_LAP) return { traps: 0.25, join: n >= 3 ? 1 : 0.5 };
-  return { traps: 1, join: Math.max(1, Math.floor(POLICE.joinAt * n)) };
+  // 6C: the police come out sooner, so there is a real chase in every race: a quarter of the way
+  // into the race on the short lap (three-quarters round lap 1 of 3), a third of the way round
+  // a single mountain lap
+  if (lapLength >= LONG_LAP) return { traps: 0.15, join: n === 1 ? 0.33 : n === 2 ? 0.45 : 0.7 };
+  const join = Math.max(0.5, POLICE.joinAt * n);
+  return { traps: Math.min(1, join), join };
 }
 
 /** how the HUD and the event card say when the police join */
 export function joinText(p: PursuitPacing): string {
   const lap = Math.floor(p.join) + 1;
   const frac = p.join - Math.floor(p.join);
-  if (frac > 0.01) return `halfway round lap ${lap}`;
+  if (frac > 0.01) {
+    const part = frac < 0.4 ? 'a third of the way' : frac < 0.6 ? 'halfway' : 'three-quarters of the way';
+    return `${part} round lap ${lap}`;
+  }
   return `on lap ${lap}`;
 }

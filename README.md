@@ -130,6 +130,36 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 6C: a harder, coordinated police force
+
+Players found the police easy to shake: units bumped into rivals and each other, the helicopter's
+drops were rare, and a leader could run away. Now:
+
+- **They come out sooner.** A quarter of the way into the race on the short lap (three-quarters of
+  the way round lap 1 of 3); on Hanagiri a third of the way round a 1-lap race (was halfway),
+  0.45 laps into 2 laps, 0.7 into 3.
+- **A bigger force, a Heat sooner.** Units on the road by Heat 1..5: 3 / 4 / 5 / 6 / 7 (were
+  2 / 3 / 4 / 5 / 6). The heavy pickup joins at Heat 2, the unmarked car at Heat 3. Heat builds
+  faster while they are on you.
+- **They drive round each other and the rivals.** A unit's driver now steers round the other police
+  cars and every racer except its own target (before, it only knew about the obstacles). In the
+  close chase it goes round anything in its way, on the side with more room, and doesn't drive into
+  the back of it.
+- **Nobody runs away.** More units are sent ahead to cut off a runaway (1 / 2 / 2 / 3 / 3 by Heat,
+  200-320 m ahead), and a unit left far behind out of sight is brought back into the chase sooner
+  (230 m, was 380 m).
+- **Roadblocks from Heat 2, spike strips from Heat 3**, on every map (were 3 and 4), a little more
+  often.
+- **Air One from Heat 2** (the default; Settings → Air support has From Heat 2 / 3 / 5 / Off; a saved
+  "From Heat 3" moves to Heat 2 once). Its drops start at Heat 2: smoke and spike strips, every
+  ~10 s; shock charges join at Heat 3; every 8 / 6.5 / 5 s at Heat 3 / 4 / 5. It keeps you in its
+  light from 175 m (was 140 m).
+- Online: the host runs the police as before; guests see the same force.
+
+In the 7-minute pursuit audit (a robot in the player's seat), some unit was within 60 m of the
+player 59-73 % of the time (was 50 %), and Air One dropped 16-19 times (was 6) on the short
+circuit and the mountain.
+
 ## New in Phase 6A: real skies, real materials and baked shadows on Hanagiri (Blender + Poly Haven)
 
 All the new assets are from **Poly Haven** (https://polyhaven.com), CC0 (public domain). Blender did the

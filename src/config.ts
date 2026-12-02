@@ -438,7 +438,7 @@ export const EVENTS: { name: string; type: 'circuit' | 'pursuit'; laps: number; 
  * police join at `joinAt` of the race (start of lap 2 of 3, lap 3 of 5, lap 4 of 8).
  */
 export const POLICE = {
-  joinAt: 0.4,
+  joinAt: 0.25, // 6C: was 0.4
   /** tuning multipliers on the base car: heavier, more torque, less top speed (≈ 300 km/h) */
   cruiserTune: { mass: 1.42, yawInertia: 1.5, torque: 1.22, dragCoef: 1.62, gripAsphalt: 1.02, carRestitution: 0.55 },
   unmarkedTune: { mass: 1.38, yawInertia: 1.45, torque: 1.3, dragCoef: 1.55, gripAsphalt: 1.04, carRestitution: 0.55 },
@@ -450,12 +450,12 @@ export const POLICE = {
   boxOffset: 2.5, // sideways offset when trying to box the target in
   /** units on the road at each Heat level 1..5: [patrol sedans, heavy pickups, unmarked] (4B) */
   units: [
-    [2, 0, 0],
     [3, 0, 0],
     [3, 1, 0],
     [3, 1, 1],
-    [3, 2, 1],
-  ] as [number, number, number][],
+    [4, 1, 1],
+    [4, 2, 1],
+  ] as [number, number, number][], // 6C: one more unit at each Heat (was 2 / 3 / 4 / 5 / 6)
   damagePerHit: 0.06, // how much a hard knock (per m/s of impact over 2) dents a unit (looks only)
   spawnBehind: [90, 150], // reinforcements arrive this far behind the target, on the circuit
   respawnDelay: 10, // a wrecked unit is replaced after this long
@@ -465,7 +465,7 @@ export const POLICE = {
   heatTrap: 0.4, // a speed-trap flash
   heatHit: 0.22, // ramming a police car (per hit over 4 m/s)
   heatBarrier: 0.06, // smashing a work-zone barrier
-  heatChase: 0.024, // per second while being chased in sight
+  heatChase: 0.03, // per second while being chased in sight (6C: was 0.024)
   heatCool: 0.03, // per second out of sight
   // ── Busted / Evade ──
   bustSpeed: 4.2, // 15 km/h
@@ -488,7 +488,7 @@ export const POLICE = {
   roadblockEvery: 38,
   spikeAhead: [150, 210],
   spikeLife: 22,
-  spikeEvery: 26,
+  spikeEvery: 22,
   spikeLength: 7.5,
   punctureTime: 4,
   punctureGrip: 0.55, // grip multiplier while punctured
@@ -516,12 +516,12 @@ export const POLICE = {
   heliHeight: 34, // usual altitude
   heliLeadHeight: 27, // lower when it sits ahead of you, facing you
   heliLow: 13, // the low pass over the cars
-  heliSight: 140, // it keeps you in its light within this horizontal distance (less in heavy rain)
+  heliSight: 175, // 6C: was 140 // it keeps you in its light within this horizontal distance (less in heavy rain)
   heliFuel: [80, 105], // seconds on scene before it goes to refuel
   heliBack: 45, // seconds away refuelling before it can come back
   heliSpikeMin: 6, // a helicopter spike puncture lasts until the end of the lap, at least this long
   punctureDrag: 1.1, // m/s² of extra drag with a flat (plus 0.012 × speed): a lower top speed
-  dropEvery: [0, 0, 0, 12.5, 9.5, 7], // seconds between drops by Heat level
+  dropEvery: [0, 0, 10, 8, 6.5, 5], // seconds between drops by Heat level (6C: from Heat 2, more often)
   dropFall: [1.2, 2.1], // seconds a drop takes to land (with the warning marker showing)
   chargeArm: 1.15, // seconds a shock charge blinks on the road before it goes off
   chargeRadius: 4.8, // m: cars inside the ring get shoved
@@ -533,15 +533,15 @@ export const POLICE = {
   breakSpeed: 3.5,
   // ── 5D.2: a coordinated force, and the long mountain lap ──
   /** a unit this far behind its target (× the venue's scale) that can't see it is brought back */
-  respawnBehind: 380,
+  respawnBehind: 230, // 6C: was 380: a unit left far behind is brought back into the chase sooner
   /** interceptors join this far ahead of the car they are after (× scale), out of its sight */
-  interceptAhead: [240, 360],
+  interceptAhead: [200, 320],
   /** at most this many units sent ahead to intercept, by Heat level 1..5 */
-  interceptors: [1, 1, 2, 2, 3],
+  interceptors: [1, 2, 2, 3, 3], // 6C: more units cut off a runaway leader
   /** an interceptor waits for its target at this share of its speed (never under 12 m/s) */
   interceptPace: 0.45,
   /** Heat creeps up while the police are out and nobody has evaded them */
-  heatTime: 0.0065,
+  heatTime: 0.009, // 6C: was 0.0065
   /** a car leading the next by more than leadFocus m (× scale) draws the police to it, and Heat */
   leadFocus: 230,
   heatLead: 0.01,

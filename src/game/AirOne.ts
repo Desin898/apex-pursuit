@@ -101,7 +101,7 @@ export class AirOne {
   readonly heli: Heli = { active: false, mode: 'off', tactic: 'trail', x: 0, y: -100, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, lx: 0, lz: 0, sees: false, seesTarget: false, low: 0 };
   readonly drops: Drop[] = [];
   /** Settings: launches at this Heat (0 = never) */
-  from = 3;
+  from = 2;
   /** Settings: drops on */
   dropsOn = true;
   mirror = false;
@@ -589,9 +589,9 @@ export class AirOne {
     this.dropT -= dt;
     if (this.dropT > 0) return;
     this.dropT = POLICE.dropEvery[level] * (0.8 + this.rand() * 0.4);
-    // what: smoke from Heat 3; spikes and shock charges from Heat 4; more charges at 5
+    // what (6C: from Heat 2): smoke and spikes at Heat 2; shock charges join at 3; more at 5
     const r = this.rand();
-    const kind: DropKind = level <= 3 ? 'smoke' : r < 0.36 ? 'smoke' : r < (level >= 5 ? 0.56 : 0.68) ? 'spikes' : 'charge';
+    const kind: DropKind = level <= 2 ? (r < 0.6 ? 'smoke' : 'spikes') : level === 3 ? (r < 0.42 ? 'smoke' : r < 0.75 ? 'spikes' : 'charge') : r < 0.36 ? 'smoke' : r < (level >= 5 ? 0.56 : 0.68) ? 'spikes' : 'charge';
     const count = kind === 'charge' ? (level >= 5 ? 2 + (this.rand() < 0.4 ? 1 : 0) : 1) : 1;
     const ok = this.dropAhead(t, kind, count);
     if (ok && this.radioT > 7) {

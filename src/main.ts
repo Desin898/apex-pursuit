@@ -1423,7 +1423,7 @@ class Game {
     if (this.mode === 'race' && s.raceType === 'pursuit' && !guest) {
       const p = r.enablePursuit(Math.floor(Math.random() * 1e6));
       // 4E: Air support settings (the host's apply online)
-      p.air.from = s.airSupport === 'off' ? 0 : s.airSupport === 'heat5' ? 5 : 3;
+      p.air.from = s.airSupport === 'off' ? 0 : s.airSupport === 'heat5' ? 5 : s.airSupport === 'heat3' ? 3 : 2;
       p.air.dropsOn = s.airDrops;
     }
     r.setWet(this.env?.p.wet ?? 0);
@@ -1904,12 +1904,12 @@ class Game {
         { label: 'Police radio voice', value: () => (s.radioVoice ? 'On' : 'Subtitles only'), adjust: () => ((s.radioVoice = !s.radioVoice), done()) },
         {
           label: 'Air support (helicopter)',
-          value: () => ({ heat3: 'From Heat 3', heat5: 'From Heat 5', off: 'Off' })[s.airSupport],
+          value: () => ({ heat2: 'From Heat 2', heat3: 'From Heat 3', heat5: 'From Heat 5', off: 'Off' })[s.airSupport],
           adjust: (d) => {
-            const o: Settings['airSupport'][] = ['heat3', 'heat5', 'off'];
+            const o: Settings['airSupport'][] = ['heat2', 'heat3', 'heat5', 'off'];
             s.airSupport = o[(o.indexOf(s.airSupport) + (d < 0 ? o.length - 1 : 1)) % o.length];
             const p = this.race.pursuit;
-            if (p && !p.mirror) p.air.from = s.airSupport === 'off' ? 0 : s.airSupport === 'heat5' ? 5 : 3;
+            if (p && !p.mirror) p.air.from = s.airSupport === 'off' ? 0 : s.airSupport === 'heat5' ? 5 : s.airSupport === 'heat3' ? 3 : 2;
             done();
           },
         },

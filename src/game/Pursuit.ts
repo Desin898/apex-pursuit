@@ -585,9 +585,9 @@ export class Pursuit {
       this.assignRoles(humans);
     }
 
-    // roadblocks (Heat 3+) and spike strips (Heat 4+), ahead of the leader
-    // (5D.2: on the long mountain lap from Heat 2: a lap there is three times as long)
-    if (lvl >= (this.scale > 1.2 ? 2 : 3) && this.cooldown <= 0) {
+    // roadblocks and spike strips ahead of the leader (6C: roadblocks from Heat 2, spikes from
+    // Heat 3, on every map; they were Heat 3 and 4)
+    if (lvl >= 2 && this.cooldown <= 0) {
       this.roadblockT -= dt;
       if (this.roadblockT <= 0 && !this.obstacles.some((o) => o.group === 'roadblock' && !o.broken)) {
         this.roadblockT = POLICE.roadblockEvery;
@@ -597,7 +597,7 @@ export class Pursuit {
         }
       }
     }
-    if (lvl >= 4 && this.cooldown <= 0) {
+    if (lvl >= 3 && this.cooldown <= 0) {
       this.spikeT -= dt;
       if (this.spikeT <= 0) {
         this.spikeT = POLICE.spikeEvery;
@@ -786,7 +786,7 @@ export class Pursuit {
     // 4F: nobody has eyes on the target: they search at a careful pace along the circuit
     if (!patrol && t && (this.lostFor.get(t) ?? 0) > 2) {
       u.driver.level.grip = 0.78;
-      u.driver.update(c, this.trafficFor(c), dt, 99, 0);
+      u.driver.update(c, this.trafficFor(c, u), dt, 99, 0);
       c.input.throttle = Math.min(c.input.throttle, 0.82);
       return;
     }
@@ -797,7 +797,7 @@ export class Pursuit {
     const mk = this.world.field ? 0.88 : 1;
     u.driver.level.grip = (patrol ? 0.66 : gap > 80 ? POLICE.catchUpGrip : POLICE.chaseGrip) * mk;
     u.driver.gripCap = POLICE.catchUpGrip * mk;
-    u.driver.update(c, this.trafficFor(c), dt, 99, 0);
+    u.driver.update(c, this.trafficFor(c, u), dt, 99, 0);
     if (patrol || !t) {
       c.input.throttle = Math.min(c.input.throttle, 0.7);
       return;
@@ -892,6 +892,7 @@ export class Pursuit {
     const bendK = clamp(Math.abs(W.samples[c.trackIndex]?.curv ?? 0) * (W.field ? 60 : 35), 0, 1); // 0 straight .. 1 tight bend
     const vLimit = u.driver.cornerV * (1.04 + 0.06 * (1 - bendK)) + (dist < 10 && role === 'rear' ? 2 : 0);
     wantV = Math.min(wantV, vLimit);
+    [px, pz, wantV] = this.clearPath(u, px, pz, wantV);
     const err = wrapAngle(Math.atan2(px - s.x, pz - s.z) - s.yaw);
     const chaseSteer = clamp(-err * 2.4, -1, 1);
     // in a tight bend the racing line steers; pursuit steering only nudges
@@ -917,9 +918,58 @@ export class Pursuit {
   // pseudo cars standing for obstacles, so drivers steer around work zones and roadblocks
   private aimHit = { index: 0, offset: 0, s: 0 };
   private pseudo: RaceCar[] = [];
-  private trafficFor(c: RaceCar): RaceCar[] {
-    void c;
-    return this.pseudo;
+  /**
+   * 6C: what a unit's driver steers round: the obstacles, the other police cars and every racer
+   * except the one it is after (before, units only knew about the obstacles, and drove into
+   * rivals and each other).
+   */
+  private unitTraffic: RaceCar[] = [];
+  private trafficFor(c: RaceCar, u?: PoliceUnit): RaceCar[] {
+    const out = this.unitTraffic;
+    out.length = 0;
+    for (const p of this.pseudo) out.push(p);
+    for (const o of this.units) if (o.active && o.car !== c) out.push(o.car);
+    for (const r of this.race.cars) if (r !== u?.target && !r.gone && r !== c) out.push(r);
+    return out;
+  }
+  /**
+   * 6C: in the chase, a unit going for its target steers round anything else in its way (another
+   * unit, a rival) instead of through it: it aims past it on the side with more room, and does
+   * not drive into the back of it.
+   */
+  private clearPath(u: PoliceUnit, px: number, pz: number, wantV: number): [number, number, number] {
+    const s = u.car.s;
+    const fx = Math.sin(s.yaw);
+    const fz = Math.cos(s.yaw);
+    let best = 1e9;
+    let o: RaceCar | null = null;
+    let olat = 0;
+    const consider = (r: RaceCar) => {
+      if (r === u.car || r === u.target || r.gone) return;
+      const dx = r.s.x - s.x;
+      const dz = r.s.z - s.z;
+      const ahead = dx * fx + dz * fz;
+      const lat = dx * fz - dz * fx;
+      if (ahead < 1 || ahead > 9 + s.speed * 0.5 || Math.abs(lat) > 2.6) return;
+      if (ahead < best) {
+        best = ahead;
+        o = r;
+        olat = lat;
+      }
+    };
+    for (const v of this.units) if (v.active) consider(v.car);
+    for (const r of this.race.cars) consider(r);
+    if (!o) return [px, pz, wantV];
+    const other = o as RaceCar;
+    // go round on the side away from it, a car's width and a half
+    const sd = olat > 0 ? -1 : 1;
+    const rx = fz;
+    const rz = -fx;
+    const qx = other.s.x + rx * sd * 3.2 + fx * 4;
+    const qz = other.s.z + rz * sd * 3.2 + fz * 4;
+    // and no faster than it until there is room (closing a little)
+    const v = best < 6 ? Math.min(wantV, other.s.speed + 1) : wantV;
+    return [qx, qz, v];
   }
   /** Rivals avoid police and obstacles too: Race passes this to their drivers. */
   private trafficBuf: RaceCar[] = [];

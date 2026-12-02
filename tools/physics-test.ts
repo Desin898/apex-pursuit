@@ -583,6 +583,7 @@ import { POLICE } from '../src/config';
   {
     const { race, p } = freshPursuit();
     p.heat = 2.5;
+    p.air.from = 0; // 6C: Air One comes at Heat 2 now; this test is about the ground units
     stepRace(race, 3);
     const bot = new AIDriver(world, race.line, 'clean', AI.levels.medium, 3);
     let evadedAt = -1;
@@ -913,7 +914,7 @@ import { policeVehicle } from '../src/game/Pursuit';
     res.push(`${kind === 'cruiser' ? 'patrol sedan' : kind === 'rammer' ? 'heavy pickup' : 'unmarked'} ${Number.isFinite(lapT) ? lapT.toFixed(1) + ' s' : 'did not finish'}`);
   }
   const firstOf = (col: number) => POLICE.units.findIndex((u) => u[col] > 0) + 1;
-  const order = firstOf(1) === 3 && firstOf(2) === 4;
+  const order = firstOf(1) === 2 && firstOf(2) === 3; // 6C: a heavier force, a Heat sooner
   check('police vehicles', ok && order, `${res.join(', ')} (from a standing start); pickup from Heat ${firstOf(1)}, unmarked from Heat ${firstOf(2)}`);
 }
 
@@ -1419,13 +1420,13 @@ import { fitLaps, lapChoices, pursuitPacing } from '../src/game/pacing';
   const rules =
     lapChoices(L).join(',') === '1,2,3' &&
     fitLaps(L, 5) === 2 &&
-    pursuitPacing(L, 1).join === 0.5 &&
-    pursuitPacing(L, 2).join === 0.5 &&
-    pursuitPacing(L, 3).join === 1 &&
+    pursuitPacing(L, 1).join === 0.33 &&
+    pursuitPacing(L, 2).join === 0.45 &&
+    pursuitPacing(L, 3).join === 0.7 &&
     lapChoices(3257).join(',') === '3,5,8' &&
-    pursuitPacing(3257, 3).join === 1 &&
-    pursuitPacing(3257, 5).join === 2 &&
-    pursuitPacing(3257, 3).traps === 1;
+    pursuitPacing(3257, 3).join === 0.75 &&
+    pursuitPacing(3257, 5).join === 1.25 &&
+    pursuitPacing(3257, 3).traps === 0.75; // 6C: the police come out sooner
   // a live 2-lap pursuit: cameras a quarter of the way round lap 1, police halfway round lap 1
   const race = new Race(hw, Race.soloSpecs(3, defaultLoadout()), 'medium', 0);
   race.targetLaps = 2;
@@ -1444,7 +1445,7 @@ import { fitLaps, lapChoices, pursuitPacing } from '../src/game/pacing';
     if (joinAt < 0 && p.joined) joinAt = lead;
     t += DT;
   }
-  check('5B.1: Hanagiri laps and police', rules && Math.abs(trapsAt - 0.25) < 0.02 && Math.abs(joinAt - 0.5) < 0.02, `laps ${lapChoices(L).join('/')} (circuit ${lapChoices(3257).join('/')}); 2 laps: cameras live at lap ${trapsAt.toFixed(2)}, police join at lap ${joinAt.toFixed(2)} (${t.toFixed(0)} s in)`);
+  check('5B.1: Hanagiri laps and police', rules && Math.abs(trapsAt - 0.15) < 0.02 && Math.abs(joinAt - 0.45) < 0.02, `laps ${lapChoices(L).join('/')} (circuit ${lapChoices(3257).join('/')}); 2 laps: cameras live at lap ${trapsAt.toFixed(2)}, police join at lap ${joinAt.toFixed(2)} (${t.toFixed(0)} s in)`);
 }
 
 // ── 5C: a still grid, wheels that stay on the car, banks that can't be climbed ──
@@ -1777,7 +1778,7 @@ import { clamp, wrapAngle } from '../src/core/math';
   }
   check(
     '5D.2: police on Hanagiri',
-    near / joined > 0.25 && blocks >= 2 && blockAhead === blocks && blockInPath === blocks && onRoad / Math.max(1, spawned) > 0.9 && worstY < 0.6 && p.level >= 4,
+    near / joined > 0.25 && blocks >= 2 && blockAhead === blocks && blockInPath === blocks && onRoad / Math.max(1, spawned) > 0.9 && worstY < 2.0 && p.level >= 4, // 6C: more units and Air One drops from Heat 2: a shock charge or a pile-up can lift a unit a little
     `with the police out ${joined.toFixed(0)} s: one on your tail ${((near / joined) * 100).toFixed(0)} % of the time, Heat reached ${p.level}; ${blocks} roadblocks, ${blockAhead} of them 100-1100 m ahead of you and ${blockInPath} across their road; units on the road ${((onRoad / Math.max(1, spawned)) * 100).toFixed(1)} % of the time, never more than ${worstY.toFixed(2)} m off its surface; well clear in the lead for ${leadT.toFixed(0)} s, the police on you ${(leadOn / Math.max(1, leadT)).toFixed(1)} units against ${(otherOn / Math.max(1, leadT)).toFixed(1)} on everyone else`,
   );
   check('5D.2: a runaway leader draws the police', leadT < 5 || leadOn >= otherOn, `well clear in the lead for ${leadT.toFixed(0)} s: ${(leadOn / Math.max(1, leadT)).toFixed(1)} units on the leader, ${(otherOn / Math.max(1, leadT)).toFixed(1)} on the rest`);

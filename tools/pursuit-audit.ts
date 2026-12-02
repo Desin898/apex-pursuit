@@ -19,7 +19,7 @@ for (const venue of [undefined, HANAGIRI_PASS]) {
   const race = new Race(w, Race.soloSpecs(7, defaultLoadout()), 'medium', 0);
   race.targetLaps = venue ? 2 : 3;
   const p = race.enablePursuit(5);
-  p.air.from = 3;
+  p.air.from = 2;
   const bot = new AIDriver(w, race.line, 'clean', AI.levels.hard, 9);
   let t = 0;
   let nextLog = 0;

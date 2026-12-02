@@ -57,7 +57,9 @@ export interface Settings {
   /** 4C.1: screen-space ambient occlusion on Ultra (off by default: it draws the scene twice) */
   ao: boolean;
   /** 4E: when Air One joins a pursuit */
-  airSupport: 'heat3' | 'heat5' | 'off';
+  airSupport: 'heat2' | 'heat3' | 'heat5' | 'off';
+  /** 6C: the helicopter's default moved to Heat 2 */
+  v6c?: boolean;
   /** 4E: Air One drops smoke, spikes and shock charges */
   airDrops: boolean;
   /** 4E: a short shot from the helicopter when it arrives */
@@ -142,7 +144,7 @@ export const defaults: Settings = {
   toneMap: 'filmic',
   lensFx: true,
   ao: false,
-  airSupport: 'heat3',
+  airSupport: 'heat2',
   airDrops: true,
   airCutIn: true,
   lightning: 'on',
@@ -178,6 +180,11 @@ export function loadSettings(): Settings {
       if (!s.v42) {
         s.v42 = true;
         s.lensDrops = 'auto';
+      }
+      // 6C: the helicopter now comes at Heat 2 by default (it was Heat 3)
+      if (!s.v6c) {
+        s.v6c = true;
+        if (s.airSupport === 'heat3') s.airSupport = 'heat2';
       }
       return s;
     }
