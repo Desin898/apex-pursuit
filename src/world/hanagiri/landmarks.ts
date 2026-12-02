@@ -15,6 +15,7 @@
 // stream runs (and the waterfall is only half frozen). Switching is one flag: nothing is left over.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { addPhotoDetail } from './photoDetail';
 import { buildChinaHouses, CHINA_HOUSE, type HousePlace } from './chinaHouse';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from '../../core/math';
@@ -943,6 +944,12 @@ export function buildLandmarks(ctx: DressingContext): Landmarks {
     }
     return m;
   };
+  // 6B: Poly Haven photo detail on the buildings (roof tiles, planks, stone, concrete)
+  addPhotoDetail(MAT.tile, 'ph-roof-col', [0.1928, 0.2003, 0.1982], 2.2, 0.85);
+  addPhotoDetail(MAT.timber, 'ph-planks-col', [0.0812, 0.0583, 0.0442], 2.4, 0.8);
+  addPhotoDetail(MAT.timberLight, 'ph-planks-col', [0.0812, 0.0583, 0.0442], 2.4, 0.6);
+  addPhotoDetail(MAT.stone, 'ph-cliff-col', [0.2322, 0.1461, 0.0839], 3.0, 0.75);
+  addPhotoDetail(MAT.concrete, 'ph-wall-col', [0.6336, 0.4985, 0.357], 3.0, 0.7);
   add(B.tile, MAT.tile, 'roof-tiles');
   add(B.copper, MAT.copper, 'copper-roofs');
   add(B.timber, MAT.timber, 'timber');

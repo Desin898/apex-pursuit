@@ -178,9 +178,16 @@ How it was made (all in `tools/`):
 Costs: the land and road do three more texture reads per pixel for the shadows and up to five for the
 close-up detail; no new draw calls. About 90 MB more video memory in all.
 
+### 6B: the houses, and stronger shadows
+- Roof tiles, timber, stone and concrete on Hanagiri's buildings now carry Poly Haven photo detail
+  (Grey Roof Tiles 02, Weathered Planks, Rock Face 03, Concrete Wall 003), mapped by world position
+  from three sides, fading out beyond about 120 m. The buildings keep their own colours.
+- The baked ground shadows are stronger: contact shadows at full strength (were 85 %), sky shadow
+  80 % (was 60 %), and they dim 60 % of the direct light (was 45 %).
+
+![Hanagiri's houses at dusk](docs/6a/houses.jpg)
+
 ### Not done yet
-- The houses (roof tiles, planks, walls) still use their own materials; the Poly Haven ones are
-  downloaded for a later pass.
 - The other venues keep the drawn sky.
 
 ## New in Phase 5E: a title screen, a Forza-style chase camera, and a smoother Heat 3

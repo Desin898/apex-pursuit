@@ -64,7 +64,7 @@ export function loadGroundAO(strength = 1): void {
   (window as unknown as { __gao?: typeof groundAOUniforms }).__gao = groundAOUniforms; // for test tools
   let n = 0;
   const done = () => {
-    if (++n === 2) groundAOUniforms.uAoK.value.set(0.85 * strength, 0.6 * strength, 0.45 * strength);
+    if (++n === 2) groundAOUniforms.uAoK.value.set(Math.min(1, 1.0 * strength), 0.8 * strength, 0.6 * strength);
   };
   grey(assetUrl('hanagiri-ao-near'), (t) => ((groundAOUniforms.uAoNear.value = t), done()));
   grey(assetUrl('hanagiri-ao-sky'), (t) => ((groundAOUniforms.uAoSky.value = t), done()));
