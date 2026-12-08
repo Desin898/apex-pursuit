@@ -48,6 +48,8 @@ export interface WorldVisuals {
   veg: VegetationVisuals;
   /** 4D: the venue's dressing (crowd, flags, traffic, birds…), or null */
   dressing: Dressing | null;
+  /** 7B/7C: the Tokyo city (streamed chunks), or null */
+  city: CityView | null;
   /** call once per frame so the shadow frustum follows the player */
   follow(x: number, y: number, z: number): void;
   setShadowQuality(size: number): void;
@@ -742,6 +744,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
   return {
     veg,
     dressing,
+    city: cityView,
     sunDir,
     sun,
     clouds,

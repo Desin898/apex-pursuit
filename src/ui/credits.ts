@@ -8,7 +8,7 @@ export const CREDITS: { what: string; line: string; url: string }[] = [
   },
   {
     what: 'Tokyo buildings',
-    line: 'Textured 3D buildings from Project PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism (国土交通省), licensed under CC BY 4.0 (https://www.mlit.go.jp/plateau/). Converted and baked for this game.',
+    line: 'Textured 3D buildings and bridges (2025 models of Shibuya, Shinjuku and Minato wards) from Project PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism (国土交通省), licensed under CC BY 4.0 (https://www.mlit.go.jp/plateau/). Converted, re-packed and lit for this game.',
     url: 'https://www.mlit.go.jp/plateau/',
   },
   {

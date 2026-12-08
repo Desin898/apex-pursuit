@@ -4,6 +4,9 @@
 //   ground (land and roads, cut to fit), PLATEAU buildings with their photo textures packed in one
 //   atlas, plain buildings, trees, building walls (collision) and the shadows Blender baked.
 // Chunks are built one per frame (no stalls), dropped again when far behind.
+// 7C: the 2025 PLATEAU buildings in a sharper WebP atlas, the sky light baked on every building
+//   vertex, PLATEAU's bridges and decks for the elevated roads, street lamps, and at night lit
+//   windows (by each building's floors and use) and neon on the shops — all in the shader below.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import type { WorldData } from '../WorldData';
@@ -30,11 +33,19 @@ interface Chunk {
   walls: Walls | null;
   disposables: { dispose(): void }[];
 }
-type Raw = { id: string; meta: { cx: number; cz: number; parts: [string, string, number][] }; geo: string; atlas: string; ao: string };
+type Meta = { cx: number; cz: number; parts: [string, string, number][]; atlas?: string; gz?: number };
+/** a chunk ready to build: geometry bytes, and the atlas and shadow images as URLs ('' = none) */
+type Raw = { id: string; meta: Meta; geo: Uint8Array; atlas: string; ao: string; urls: string[] };
+
+async function inflate(b: Uint8Array): Promise<Uint8Array> {
+  const s = new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
 
 const DT: Record<string, { new (b: ArrayBuffer): ArrayLike<number> & { byteLength: number }; BYTES_PER_ELEMENT: number }> = {
   int16: Int16Array,
   uint16: Uint16Array,
+  int8: Int8Array,
   uint32: Uint32Array,
   uint8: Uint8Array,
 } as never;
@@ -52,6 +63,14 @@ export class CityView {
   private treeGeo: THREE.BufferGeometry;
   private loader = new THREE.TextureLoader();
   private roadTex: THREE.Texture;
+  /** 7C: shared uniforms of the city shader */
+  readonly u = { uNight: { value: 0 }, uSigns: { value: 0.5 }, uWin: { value: 0 } };
+  readonly lampMat: THREE.MeshStandardMaterial;
+  readonly lampHeadMat: THREE.MeshStandardMaterial;
+  private lampGeo: THREE.BufferGeometry;
+  private lampHeadGeo: THREE.BufferGeometry;
+  private poolMat: THREE.MeshBasicMaterial;
+  private poolGeo: THREE.BufferGeometry;
   /** where chunk scripts are (next to the page) */
   base = 'city/';
   lastX = 0;
@@ -68,7 +87,20 @@ export class CityView {
     this.roadTex.anisotropy = 8;
     this.groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.roadTex, roughness: 0.85, metalness: 0 });
     this.buildMat = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.05, flatShading: true });
-    this.plainMat = new THREE.MeshStandardMaterial({ color: 0xb8b4ac, roughness: 0.85, flatShading: true });
+    // (both sides: the decks and piers PLATEAU has no model of are thin walls seen from below too)
+    this.plainMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true, side: THREE.DoubleSide });
+    cityShader(this.buildMat, this.u, false);
+    cityShader(this.plainMat, this.u, true);
+    // street lamps: a grey pole with an arm, and a head that glows (Environment sets how much)
+    this.lampMat = new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.6, metalness: 0.4 });
+    this.lampHeadMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xffe6c0, emissiveIntensity: 0 });
+    const pole = new THREE.CylinderGeometry(0.07, 0.1, 7.4, 6).translate(0, 3.7, 0);
+    const arm = new THREE.BoxGeometry(0.08, 0.08, 1.8).translate(0, 7.3, 0.85);
+    this.lampGeo = mergeGeo([pole, arm]);
+    this.lampHeadGeo = new THREE.BoxGeometry(0.34, 0.12, 0.7).translate(0, 7.22, 1.75);
+    // the light each lamp lays on the street (night)
+    this.poolMat = new THREE.MeshBasicMaterial({ map: poolTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.poolGeo = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2).translate(0, 0.12, 1.9);
     this.treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
     // a small street tree: trunk and a round crown (vertex colours), 1 unit = scale 1
     const trunk = new THREE.CylinderGeometry(0.12, 0.16, 2.6, 6).translate(0, 1.3, 0);
@@ -85,10 +117,24 @@ export class CityView {
     scene.add(this.group);
     // the city's buildings are walls for every car
     world.extraCollide = (x, z, r, cb) => this.collide(x, z, r, cb);
-    (window as unknown as { __apexCity?: unknown }).__apexCity = (id: string, meta: Raw['meta'], geo: string, atlas: string, ao: string) => {
-      this.loading.delete(id);
-      this.queue.push({ id, meta, geo, atlas, ao });
+    // a chunk script (opened from a folder on disk) calls this
+    (window as unknown as { __apexCity?: unknown }).__apexCity = (id: string, meta: Meta, geo: string, atlas: string, ao: string) => {
+      const bytes = tokyoB64(geo);
+      const img = (b64: string) => (b64 ? `data:image/${meta.atlas === 'webp' ? 'webp' : 'jpeg'};base64,${b64}` : '');
+      this.arrive(id, meta, bytes, img(atlas), ao ? `data:image/jpeg;base64,${ao}` : '', []);
     };
+  }
+
+  /** 7C: the time of day's lights (Environment's preset: windows, signs, lamps, pools) */
+  setLights(windows: number, signs: number, lamps: number, pools: number): void {
+    const night = Math.max(0, Math.min(1, (lamps - 3.0) / 2.6));
+    this.u.uNight.value = night;
+    this.u.uWin.value = 0.1 + night * 0.9 + Math.max(0, windows - 3.6) * 0.2;
+    this.u.uSigns.value = signs;
+    this.lampHeadMat.emissiveIntensity = lamps > 3.1 ? lamps * 0.9 : 0.2;
+    const pk = Math.max(pools, night * 0.8);
+    this.poolMat.color.setRGB(0.9 * pk, 0.72 * pk, 0.5 * pk);
+    this.poolMat.visible = pk > 0.02;
   }
 
   /** per frame, with the camera (or player) position */
@@ -133,8 +179,43 @@ export class CityView {
     return !this.avail.has(k) || this.chunks.has(k);
   }
 
+  private arrive(id: string, meta: Meta, geo: Uint8Array, atlas: string, ao: string, urls: string[]): void {
+    const done = (g: Uint8Array) => {
+      this.loading.delete(id);
+      this.queue.push({ id, meta, geo: g, atlas, ao, urls });
+    };
+    if (meta.gz) inflate(geo).then(done, () => this.loading.delete(id));
+    else done(geo);
+  }
+
   private request(k: string): void {
     this.loading.add(k);
+    // 7C: on the web, one binary per chunk (no base64): [len][meta json][len][geometry gz][len][atlas webp][len][shadows jpg]
+    if (location.protocol !== 'file:') {
+      fetch(`${this.base}c_${k}.bin`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+        .then((buf) => {
+          const dv = new DataView(buf);
+          const parts: Uint8Array[] = [];
+          let o = 0;
+          for (let i = 0; i < 4; i++) {
+            const n = dv.getUint32(o, true);
+            parts.push(new Uint8Array(buf, o + 4, n));
+            o += 4 + n;
+          }
+          const meta = JSON.parse(new TextDecoder().decode(parts[0])) as Meta;
+          const url = (b: Uint8Array, type: string) => (b.length ? URL.createObjectURL(new Blob([b as BlobPart], { type })) : '');
+          const a = url(parts[2], meta.atlas === 'webp' ? 'image/webp' : 'image/jpeg');
+          const s = url(parts[3], 'image/jpeg');
+          this.arrive(k, meta, parts[1], a, s, [a, s].filter(Boolean));
+        })
+        .catch(() => this.requestScript(k));
+      return;
+    }
+    this.requestScript(k);
+  }
+
+  private requestScript(k: string): void {
     const s = document.createElement('script');
     s.src = `${this.base}c_${k}.js`;
     s.async = true;
@@ -159,7 +240,7 @@ export class CityView {
     const { cx, cz } = raw.meta;
     const ox = cx * CH;
     const oz = cz * CH;
-    const bytes = tokyoB64(raw.geo);
+    const bytes = raw.geo;
     const parts: Record<string, ArrayLike<number>> = {};
     let off = 0;
     for (const [name, dt, n] of raw.meta.parts) {
@@ -183,8 +264,9 @@ export class CityView {
 
     // ground: land (paved / green) and roads, the photo asphalt as detail, the baked shadows
     let aoTex: THREE.Texture | null = null;
+    for (const u of raw.urls) disp.push({ dispose: () => URL.revokeObjectURL(u) });
     if (raw.ao) {
-      aoTex = this.loader.load('data:image/jpeg;base64,' + raw.ao);
+      aoTex = this.loader.load(raw.ao);
       aoTex.channel = 1;
       disp.push(aoTex);
     }
@@ -231,12 +313,14 @@ export class CityView {
       const uv = new Float32Array(U.length);
       for (let i = 0; i < U.length; i++) uv[i] = U[i] / 65535;
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      cityAttrs(g, parts.bA, parts.bB);
       index(g, parts.bI);
-      const t = this.loader.load('data:image/jpeg;base64,' + raw.atlas);
+      const t = this.loader.load(raw.atlas);
       t.flipY = false;
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 4;
       const mat = this.buildMat.clone();
+      cityShader(mat, this.u, false); // (a clone loses onBeforeCompile)
       mat.map = t;
       const m = new THREE.Mesh(g, mat);
       // no real-time shadows from whole 512 m chunks (the ground shadows are baked): far cheaper
@@ -248,6 +332,7 @@ export class CityView {
     if (parts.oP) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos(parts.oP), 3));
+      cityAttrs(g, parts.oA, parts.oB);
       index(g, parts.oI);
       const m = new THREE.Mesh(g, this.plainMat);
       m.receiveShadow = true;
@@ -272,6 +357,30 @@ export class CityView {
       }
       grp.add(im);
       disp.push({ dispose: () => im.dispose() });
+    }
+    // 7C: street lamps and their pools of light
+    if (parts.lP) {
+      const L = parts.lP;
+      const n = L.length / 4;
+      const poles = new THREE.InstancedMesh(this.lampGeo, this.lampMat, n);
+      const heads = new THREE.InstancedMesh(this.lampHeadGeo, this.lampHeadMat, n);
+      const pools = new THREE.InstancedMesh(this.poolGeo, this.poolMat, n);
+      const m4 = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const one = new THREE.Vector3(1, 1, 1);
+      const p = new THREE.Vector3();
+      const up = new THREE.Vector3(0, 1, 0);
+      for (let i = 0; i < n; i++) {
+        p.set(L[i * 4] / 32 + ox, L[i * 4 + 1] / 32, L[i * 4 + 2] / 32 + oz);
+        q.setFromAxisAngle(up, L[i * 4 + 3] / 1000);
+        m4.compose(p, q, one);
+        poles.setMatrixAt(i, m4);
+        heads.setMatrixAt(i, m4);
+        pools.setMatrixAt(i, m4);
+      }
+      pools.renderOrder = 2;
+      grp.add(poles, heads, pools);
+      disp.push({ dispose: () => (poles.dispose(), heads.dispose(), pools.dispose()) });
     }
     // walls (collision): segments in a 16 m grid
     let walls: Walls | null = null;
@@ -367,4 +476,158 @@ function mergeSimple(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
   out.setAttribute('color', new THREE.BufferAttribute(C, 3));
   out.computeVertexNormals();
   return out;
+}
+
+function mergeGeo(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const ps: number[] = [];
+  for (const g0 of gs) {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    ps.push(...(g.attributes.position.array as Float32Array));
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(ps, 3));
+  out.computeVertexNormals();
+  return out;
+}
+
+/** a soft round pool of light (white centre, fading out) */
+function poolTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d')!;
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  return t;
+}
+
+/** 7C: per vertex: sky light, use, seed, floor height (uint8 x4) and the building's base (int16, 1/8 m) */
+function cityAttrs(g: THREE.BufferGeometry, A: ArrayLike<number> | undefined, B: ArrayLike<number> | undefined): void {
+  const n = g.attributes.position.count;
+  const a = A ? new Uint8Array((A as Uint8Array).buffer.slice(0)) : new Uint8Array(n * 4).fill(200);
+  g.setAttribute('cityA', new THREE.BufferAttribute(a, 4, false));
+  const b = new Float32Array(n);
+  if (B) for (let i = 0; i < n; i++) b[i] = B[i] / 8;
+  g.setAttribute('cityB', new THREE.BufferAttribute(b, 1));
+}
+
+/**
+ * 7C: the city's building shader (on top of MeshStandardMaterial):
+ * - the baked sky light darkens street canyons and the foot of tall blocks
+ * - plain buildings get rows of darker glass by day, a little colour from their seed
+ * - at night windows light up floor by floor (homes warm and sparse, offices cool and busy), shop
+ *   fronts glow along the street, and some shops carry neon (vertical signs and bands)
+ */
+function cityShader(mat: THREE.MeshStandardMaterial, u: CityView['u'], plain: boolean): void {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec4 cityA;
+attribute float cityB;
+varying vec3 vCityW;
+varying float vCitySky;
+varying float vCityBase;
+varying float vCityStorey;
+flat varying float vCityUse;
+flat varying float vCitySeed;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vCityW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vCitySky = cityA.x / 255.0;
+vCityUse = cityA.y;
+vCitySeed = cityA.z;
+vCityStorey = max(2.6, cityA.w / 20.0);
+vCityBase = cityB;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uNight;
+uniform float uSigns;
+uniform float uWin;
+varying vec3 vCityW;
+varying float vCitySky;
+varying float vCityBase;
+varying float vCityStorey;
+flat varying float vCityUse;
+flat varying float vCitySeed;
+float cityHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+vec3 cityNeon(float h) {
+  h = floor(h * 6.0);
+  return h < 1.0 ? vec3(1.0, 0.18, 0.55) : h < 2.0 ? vec3(0.2, 0.85, 1.0) : h < 3.0 ? vec3(1.0, 0.25, 0.15)
+       : h < 4.0 ? vec3(1.0, 0.85, 0.25) : h < 5.0 ? vec3(0.45, 1.0, 0.35) : vec3(0.7, 0.35, 1.0);
+}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+{
+  vec3 fn = normalize(cross(dFdx(vCityW), dFdy(vCityW)));
+  float wall = 1.0 - smoothstep(0.3, 0.6, abs(fn.y));
+  float use = vCityUse;
+  ${plain ? 'float lum0 = 0.5;' : 'float lum0 = dot(texture(map, vMapUv, 3.0).rgb, vec3(0.3, 0.55, 0.15)); // blurred: the shape of the photo\'s windows, not its grain'}
+  ${plain ? `// plain blocks: Tokyo's usual facades (white and grey tile, beige, brick, dark grey); decks are concrete
+  float hp = cityHash(vec3(vCitySeed, 3.1, 7.7));
+  vec3 pal = hp < 0.3 ? vec3(0.86, 0.85, 0.82) : hp < 0.5 ? vec3(0.66, 0.66, 0.66) : hp < 0.68 ? vec3(0.8, 0.74, 0.64)
+           : hp < 0.8 ? vec3(0.56, 0.42, 0.36) : hp < 0.9 ? vec3(0.42, 0.43, 0.45) : vec3(0.72, 0.7, 0.62);
+  diffuseColor.rgb *= use > 3.5 ? vec3(0.7, 0.69, 0.66) : pal;` : ''}
+  ${plain ? '' : `// bridges: their photos are taken from above (dark decks); their sides and undersides are concrete
+  if (use > 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.64, 0.63, 0.6), 0.6 * (1.0 - smoothstep(0.6, 0.9, fn.y)));`}
+  // baked sky light (decks and bridges keep a little more: their undersides see the bright street)
+  diffuseColor.rgb *= mix(use > 3.5 ? 0.6 : 0.34, 1.06, vCitySky);
+  if (use > 3.5) totalEmissiveRadiance += diffuseColor.rgb * 0.06 * (1.0 - uNight * 0.7);
+  if (use < 3.5 && wall > 0.01) {
+    float hy = vCityW.y - vCityBase;
+    float fl = floor(hy / vCityStorey);
+    float fy = fract(hy / vCityStorey);
+    vec2 tg = vec2(-fn.z, fn.x);
+    float al = dot(vCityW.xz, normalize(tg + 1e-5));
+    float colw = use > 1.5 ? 2.2 : 3.2;
+    float ci = floor(al / colw);
+    float fx = fract(al / colw);
+    float win = step(0.2, fx) * step(fx, 0.8) * step(0.28, fy) * step(fy, 0.8) * wall;
+    // how many pixels a window is: far away they melt into an even glow (no flicker, no noise)
+    float px = max(fwidth(al / colw), fwidth(hy / vCityStorey));
+    float far = smoothstep(0.12, 0.45, px);
+    ${plain ? `// plain blocks: rows of dark glass by day
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.19, 0.23), 0.62 * mix(win, 0.3, far) * step(0.5, fl));` : ''}
+    float h1 = cityHash(vec3(ci, fl, vCitySeed));
+    float h2 = cityHash(vec3(ci * 1.7, fl + 11.0, vCitySeed + 5.0));
+    float prob = use < 0.5 ? 0.22 : use < 1.5 ? 0.3 : use < 2.5 ? 0.46 : 0.2;
+    // the photo's windows are its dark parts: light those up more
+    ${plain ? 'float dark = 1.0;' : 'float dark = 0.15 + 1.1 * smoothstep(0.3, 0.06, lum0);'}
+    vec3 wc = (use > 1.5 && h2 > 0.35 ? vec3(0.72, 0.86, 1.0) : vec3(1.0, 0.74, 0.44)) * (0.3 + 0.6 * h2);
+    float lit = mix(step(h1, prob) * win, prob * 0.32 * wall, far) * step(0.5, fl);
+    dark = mix(dark, 0.7, far);
+    // shop fronts along the street
+    float hs0 = cityHash(vec3(floor(al / 5.0), 1.0, vCitySeed));
+    float fs = fract(al / 5.0);
+    float shop = (use > 0.5 && use < 2.5) ? step(fl, 0.5) * step(0.18, fy) * step(fy, 0.7) * step(0.08, fs) * step(fs, 0.92) * wall * step(hs0, 0.55) : 0.0;
+    vec3 sc = hs0 < 0.2 ? vec3(1.0, 0.92, 0.78) : hs0 < 0.4 ? vec3(0.85, 0.95, 1.0) : vec3(1.0, 0.75, 0.5);
+    totalEmissiveRadiance += (wc * lit * dark + sc * shop * 0.38) * uWin;
+    // neon: vertical signs and bands on the lower floors of shops and offices
+    if (use > 0.5 && use < 2.5) {
+      float blk = floor(al / 7.5);
+      float hs = cityHash(vec3(blk, 2.0, vCitySeed));
+      float fa = fract(al / 7.5);
+      float vert = step(hs, 0.26) * step(0.42, fa) * step(fa, 0.58) * step(0.5, fl) * step(fl, 4.5 + 3.0 * hs);
+      float band = step(0.7, hs) * step(0.5, fl) * step(fl, 1.5) * step(0.12, fy) * step(fy, 0.42);
+      vec3 nc = cityNeon(cityHash(vec3(blk, 9.0, vCitySeed)));
+      float flick = 0.85 + 0.15 * step(0.5, fract(hs * 91.0));
+      totalEmissiveRadiance += nc * (vert + band) * wall * flick * uSigns * (0.35 + 2.6 * uNight);
+    }
+  }
+}`,
+      );
+  };
 }

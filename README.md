@@ -130,6 +130,35 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 7C: Tokyo looks the part (2025 data, light, expressways, night)
+
+- **Newer buildings:** the 2025 PLATEAU models of Shibuya, Shinjuku and Minato wards replace the
+  2020 set: 111,582 buildings, 21,498 of them photo-textured (about 40% more of the map has photo
+  textures than before). The 2025 tiles share one big photo per tile, so `tools/city/plateau25.py`
+  splits them into single buildings and keeps each one's floors and use (homes / shops / offices).
+- **Sharper walls:** each 512 m chunk gets a 2048 px WebP atlas filled wall by wall (UV islands cut
+  out of the photos), with the pixels going where the camera looks: walls at street level that see
+  the sky first, roofs and walls hidden against a neighbour less. About 2-5 px per metre on the
+  street, against 0.5 before.
+- **Baked light:** every building vertex knows how much open sky it sees (worked out from a 2 m
+  height map of the whole city), so street canyons and the foot of tall blocks fall into shade.
+- **Expressways and bridges:** PLATEAU's 2025 bridge models (decks, walls, piers) where it has them;
+  elsewhere concrete decks with parapets and piers are built from OpenStreetMap. The bare road ribbons
+  that showed as black strips overhead are gone. Overpasses above the race line stay; anything lower
+  than 5 m over it is cut away.
+- **Untextured blocks:** Tokyo facade colours (white and grey tile, beige, brick, dark grey) and rows
+  of dark glass.
+- **Night:** windows light up floor by floor from each building's real floor count: homes warm and
+  sparse, offices cool and busier. On photo-textured buildings the photo's own dark windows light up.
+  Shop fronts glow along the street, shops carry neon (vertical signs and bands, six colours), and
+  20,653 street lamps line the main roads with pools of light. Far away the windows melt into an
+  even glow (no flicker).
+- **Smaller downloads:** the geometry is gzip-compressed. On the web each chunk is one binary file
+  (`city/c_<x>_<z>.bin`); opened from a folder, the game reads the script form (`.js`) as before.
+
+![Tokyo 7C, dusk](docs/7c/tokyo-dusk.jpg)
+![Tokyo 7C, night](docs/7c/tokyo-night.jpg)
+
 ## New in Phase 7B: Tokyo (Shibuya to Shinjuku) — first drive
 
 A new venue, **Tokyo**, built from real map data: about 7 km by 7 km of Shibuya, Shinjuku, Yoyogi
