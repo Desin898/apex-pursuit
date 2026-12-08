@@ -71,6 +71,8 @@ export class CityView {
   private lampHeadGeo: THREE.BufferGeometry;
   private poolMat: THREE.MeshBasicMaterial;
   private poolGeo: THREE.BufferGeometry;
+  /** 7C: the binary chunk files aren't there (a host that serves only the scripts) */
+  private noBin = false;
   /** where chunk scripts are (next to the page) */
   base = 'city/';
   lastX = 0;
@@ -191,7 +193,7 @@ export class CityView {
   private request(k: string): void {
     this.loading.add(k);
     // 7C: on the web, one binary per chunk (no base64): [len][meta json][len][geometry gz][len][atlas webp][len][shadows jpg]
-    if (location.protocol !== 'file:') {
+    if (location.protocol !== 'file:' && !this.noBin) {
       fetch(`${this.base}c_${k}.bin`)
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
         .then((buf) => {
@@ -209,7 +211,10 @@ export class CityView {
           const s = url(parts[3], 'image/jpeg');
           this.arrive(k, meta, parts[1], a, s, [a, s].filter(Boolean));
         })
-        .catch(() => this.requestScript(k));
+        .catch(() => {
+          this.noBin = true; // no binaries here (only the scripts): don't ask again
+          this.requestScript(k);
+        });
       return;
     }
     this.requestScript(k);
