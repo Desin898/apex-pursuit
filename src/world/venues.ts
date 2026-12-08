@@ -28,7 +28,7 @@ export interface VenueDef {
   /** 5A: a mountain venue's land; the Proving Grounds is flat (none) */
   terrain?: () => import('./hanagiri/terrain').HeightField;
   /** 5A: which world builder draws it */
-  look?: 'circuit' | 'mountain';
+  look?: 'circuit' | 'mountain' | 'city';
   /** paved areas that are not part of the circuit */
   pad: { x: number; z: number; r: number };
   aprons: { x0: number; z0: number; x1: number; z1: number }[];
@@ -478,7 +478,9 @@ export const PROVING_GROUNDS: VenueDef = {
 import { HANAGIRI_PASS } from './hanagiri/venue';
 export { HANAGIRI_PASS };
 
-export const VENUES: VenueDef[] = [PROVING_GROUNDS, HANAGIRI_PASS];
+import { TOKYO } from './tokyo/venue';
+export { TOKYO };
+export const VENUES: VenueDef[] = [PROVING_GROUNDS, HANAGIRI_PASS, TOKYO];
 
 export function venueById(id: string | undefined): VenueDef {
   const v = VENUES.find((x) => x.id === id);

@@ -21,3 +21,5 @@ dist/cars/
 play/cars/*.carpack.json
 cars-src/**/*.glb
 cars-src/**/*.blend
+city-data/
+play/city/

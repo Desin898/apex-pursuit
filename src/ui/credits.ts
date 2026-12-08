@@ -2,6 +2,16 @@
 // While the sky pano (CC-BY-NC-SA-4.0) is in the game, the game must stay non-commercial.
 export const CREDITS: { what: string; line: string; url: string }[] = [
   {
+    what: 'Tokyo streets and terrain',
+    line: 'Map data © OpenStreetMap contributors, available under the Open Database License (ODbL, https://www.openstreetmap.org/copyright). Ground heights from the Geospatial Information Authority of Japan (国土地理院) elevation tiles (https://maps.gsi.go.jp/development/ichiran.html).',
+    url: 'https://www.openstreetmap.org/copyright',
+  },
+  {
+    what: 'Tokyo buildings',
+    line: 'Textured 3D buildings from Project PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism (国土交通省), licensed under CC BY 4.0 (https://www.mlit.go.jp/plateau/). Converted and baked for this game.',
+    url: 'https://www.mlit.go.jp/plateau/',
+  },
+  {
     what: 'Hanagiri skies, asphalt, rock, snow, forest-floor and building detail',
     line: 'Skies: Qwantani Dusk 2, Belfast Sunset, Kloppenheim 01, 02 and 07 (Pure Sky). Materials: Asphalt 02, Rock Face 03, Snow 02, Forest Ground 04, Grey Roof Tiles 02, Weathered Planks, Concrete Wall 003. All from Poly Haven (https://polyhaven.com), CC0 (public domain): thank you to Poly Haven and its artists.',
     url: 'https://polyhaven.com',

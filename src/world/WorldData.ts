@@ -190,6 +190,8 @@ export class WorldData {
   readonly field: HeightField | null;
   /** 5A: the play area (centre and radius): fences, trees, the far shadow, the minimap */
   readonly bounds: { x: number; z: number; r: number };
+  /** 7B: extra walls (the city's buildings), set by the city's streamer */
+  extraCollide: ((x: number, z: number, r: number, cb: (nx: number, nz: number, pen: number, px: number, pz: number) => void) => void) | null = null;
   /** 5A: half-width of the band where the ground is the road surface itself (road, kerb, run-off) */
   readonly roadBand = WORLD.trackHalfWidth + WORLD.kerbWidth + WORLD.runoffWidth + 0.6;
   private _hh: TrackHit = { index: 0, offset: 0, s: 0 };
@@ -356,7 +358,7 @@ export class WorldData {
     }
     // 4. Kerbs: inside of every real corner, both sides of the tight ones
     // (5A: a mountain road has a paved shoulder instead)
-    for (let i = 0; i < count && this.venue.look !== 'mountain'; i++) {
+    for (let i = 0; i < count && this.venue.look !== 'mountain' && this.venue.look !== 'city'; i++) {
       const c = this.samples[i].curv;
       const ac = Math.abs(c);
       if (ac > 1 / 300) {
@@ -470,6 +472,8 @@ export class WorldData {
 
   // ── Surfaces and height ──────────────────────────────────────────────────
   surfaceAt(x: number, z: number): Surface {
+    // 7B: in the city every street is paved
+    if (this.venue.look === 'city') return Surface.Asphalt;
     const hit = this.nearestTrack(x, z);
     if (hit) {
       const a = Math.abs(hit.offset);
@@ -695,6 +699,8 @@ export class WorldData {
   ): void {
     // 5A: walls and posts are as tall as they are above the ground they stand on
     if (this.field) y -= this.heightAt(x, z);
+    // 7B: the city's buildings (streamed in with the chunks near the cars)
+    if (this.extraCollide && y < 8) this.extraCollide(x, z, r, cb);
     const k = key(Math.floor(x / COL_CELL), Math.floor(z / COL_CELL));
     const segs = this.segGrid.get(k);
     if (segs) {

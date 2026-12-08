@@ -130,6 +130,35 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 7B: Tokyo (Shibuya to Shinjuku) — first drive
+
+A new venue, **Tokyo**, built from real map data: about 7 km by 7 km of Shibuya, Shinjuku, Yoyogi
+and Minato, with the real streets, the real ground heights and textured 3D buildings.
+
+- **The lap:** a 9.5 km street circuit, Shibuya → Shinjuku 3-chome → Koshu-kaido → Yamate-dori →
+  Tomigaya → Inokashira-dori, on the real roads and slopes.
+- **Streaming:** the city is cut into 281 chunks of 512 m. Chunks within 950 m of the car load
+  as you drive (one is built per frame) and are dropped beyond 1350 m. They live in `play/city/`
+  next to the game file, so the game still opens straight from disk.
+- **Buildings:** PLATEAU 3D buildings with their photo textures where PLATEAU has them; OSM
+  outlines extruded where it doesn't. Trees from OSM.
+- **Shadows on the ground:** ambient occlusion baked in Blender (Cycles) for the whole map, 780
+  tiles, packed per chunk.
+- **Collision:** building walls from the OSM outlines and from the PLATEAU roof outlines. Nothing
+  stands within 8 m of the race line (a few PLATEAU decks and canopies used to).
+- **Online:** works like the other venues (tested with the relay).
+
+Not done yet: free roam, the city map, Forza-style race types, traffic, night lighting (windows,
+street lights, neon), proper decks for the elevated expressways (they show as thin dark strips),
+and a far view beyond 950 m.
+
+Map data © OpenStreetMap contributors (ODbL). Heights: 国土地理院 (GSI) elevation tiles. Buildings:
+Project PLATEAU, MLIT (CC BY 4.0). The chunk data is built by `tools/city/` and is not in git.
+
+![Tokyo, the start in Shibuya](docs/7b/tokyo-start.jpg)
+![Tokyo, Yamate-dori](docs/7b/tokyo-yamate.jpg)
+![Tokyo, back streets](docs/7b/tokyo-back-streets.jpg)
+
 ## New in Phase 6D: police you can outrun (moderate, real-police feel)
 
 6C made the police too much. Now:

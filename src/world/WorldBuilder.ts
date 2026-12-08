@@ -3,6 +3,7 @@
 // barriers, buildings, billboards, trees and the distant mountain ring.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
+import { CityView } from './tokyo/CityView';
 import { assetUrl } from '../ui/art';
 import { addGroundAO, loadGroundAO } from './hanagiri/GroundAO';
 import { bakeMaterials } from './MaterialBaker';
@@ -148,6 +149,9 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
   const mats = {} as WorldVisuals['mats'];
   // 5A: a mountain venue stands on its height field; the flat venue on y = 0, as before
   const mountain = world.venue.look === 'mountain' && !!world.field;
+  // 7B: the city draws its own ground, streets, buildings and trees (tokyo/CityView)
+  const city = world.venue.look === 'city';
+  const cityView = city ? new CityView(scene, world) : null;
   const gy = (x: number, z: number) => (world.field ? world.field.at(x, z) : 0);
   mats.paved = [];
   mats.buildings = [];
@@ -172,7 +176,15 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = GROUND_Y - 0.02;
   ground.receiveShadow = true;
-  if (mountain) {
+  if (cityView) {
+    mats.terrain = cityView.groundMat;
+    mats.ground = cityView.groundMat;
+    // under everything, for the chunks not loaded yet (far off, in the haze)
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(16000, 16000), new THREE.MeshStandardMaterial({ color: 0x8f8c86, roughness: 0.9 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(world.bounds.x, -1.5, world.bounds.z);
+    scene.add(floor);
+  } else if (mountain) {
     // 5A: the whole valley is one height field (chunks, three levels of detail)
     const t = buildMountainTerrain(world, baked.grass, baked.rock);
     mats.terrain = t.mat;
@@ -255,7 +267,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
     );
     road.receiveShadow = true;
     road.renderOrder = 3;
-    scene.add(road);
+    if (!city) scene.add(road); // 7B: the city's own streets are the road
   }
   // Kerbs
   {
@@ -293,7 +305,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
     );
     kerbs.receiveShadow = true;
     kerbs.renderOrder = 4;
-    if (n > 0) scene.add(kerbs);
+    if (n > 0 && !city) scene.add(kerbs);
   }
   // 5A: a mountain road has a paved shoulder, painted lines, guard rails and rock cuttings
   if (mountain) buildMountainRoadside(scene, world, baked, mats.paved);
@@ -644,10 +656,13 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
 
   // ── 4C: trees, hillside forests and grass (see Vegetation) ─────────────────
   const veg = buildVegetation(scene, renderer, world);
+  if (city) for (const m of [...veg.trees, veg.forest, veg.grass]) m.visible = false;
   mats.trees = veg.treeMat;
 
   // ── Perimeter fence ──────────────────────────────────────────────────────
-  if (mountain) {
+  if (city) {
+    // 7B: no fence or far ridges round a city
+  } else if (mountain) {
     // 5C: real peaks 2-3 km out and the giant face over the valley; one far ridge stays as the horizon
     buildPeaks(scene, world);
     buildFarRanges(scene, world, sunDir, horizon, mats.ridges, 1);
@@ -664,7 +679,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
   }
 
   // ── Distant mountains (two hazy ridgelines) ──────────────────────────────
-  if (!mountain) {
+  if (!mountain && !city) {
     const r = rng(1234);
     for (let layer = 0; layer < 2; layer++) {
       const R = 3000 + layer * 900;
@@ -734,6 +749,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
     hemi,
     mats,
     follow(x: number, y: number, z: number) {
+      cityView?.update(x, z);
       // snap to texel-sized steps so shadow edges don't shimmer as the car moves
       const step = 84 / sun.shadow.mapSize.x;
       const sx = Math.round(x / step) * step;

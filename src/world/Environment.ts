@@ -554,8 +554,8 @@ export class Environment {
     v.sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - Math.max(2, p.sunElev)), THREE.MathUtils.degToRad(p.sunAz));
     (v.sky.material.uniforms.sunPosition.value as THREE.Vector3).copy(v.sunDir);
     this.sky.setLook({ top: p.top, horizon: p.horizon, glow: p.glow, sunCol: 0xffe2a8, sunDisc: p.sunDisc, moon: p.moon ? 1 : 0, cover: p.cover, cloudLit: p.cloudLit, cloudDark: p.cloudDark, cloudRim: p.cloudRim, stars: p.stars }, v.sunDir);
-    // 6A: on Hanagiri, a real photographed sky behind the drawn clouds, stars and aurora
-    if (snowLook.mountain) {
+    // 6A: on Hanagiri (7B: and in Tokyo), a real photographed sky behind the drawn clouds, stars and aurora
+    if (snowLook.mountain || this.world.venue.look === 'city') {
       const night = c.time === 'night' || (c.time === 'dynamic' && this.dynT > 0.55);
       const grey = c.weather === 'rain' || c.weather === 'snow';
       const name = night ? (c.weather === 'clear' ? 'night_clear_alt' : 'night_overcast') : grey ? 'dusk_overcast' : c.weather === 'cloudy' ? 'dusk_alt' : 'dusk_clear';
