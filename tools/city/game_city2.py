@@ -44,7 +44,7 @@ def ck(x, z): return int(np.floor(x / CH)), int(np.floor(z / CH))
 
 chunks = {}
 def C(key):
-    return chunks.setdefault(key, {'gP': [], 'gI': [], 'gK': [], 'b': [], 'o': [], 'trees': [], 'walls': [], 'lamps': []})
+    return chunks.setdefault(key, {'gP': [], 'gI': [], 'gK': [], 'b': [], 'o': [], 'trees': [], 'walls': [], 'lamps': [], 'mk': [], 'sig': []})
 
 # ── OSM ────────────────────────────────────────────────────────────────────
 ways = {}
@@ -137,6 +137,7 @@ def readbin(e):
     I = np.frombuffer(b, np.uint32, e['ni'], e['np'] * 12)
     M = np.frombuffer(b, np.float32, e['nm'] * 16, e['np'] * 12 + e['ni'] * 4).reshape(-1, 16) if e['nm'] else None
     return P, I, M
+ROADY = np.full((RZ, RX), -1e9, np.float32)  # 7E: the road surface's height (for the markings)
 def add_ground(P, I, kind_fn, drop_elevated=False):
     tri = I.reshape(-1, 3).astype(np.int64); cen = P[tri].mean(1)
     if drop_elevated:
@@ -145,6 +146,10 @@ def add_ground(P, I, kind_fn, drop_elevated=False):
         el = cen[:, 1] > ground(cen[:, 0], cen[:, 2]) + 2.5
         keep = ~el
         tri = tri[keep]; cen = cen[keep]
+        # 7E: splat the road surface into ROADY (vertices and triangle centres, max per 2 m cell)
+        Q = np.concatenate([P[tri].reshape(-1, 3), cen])
+        ii, jj = cell(Q[:, 0], Q[:, 2])
+        np.maximum.at(ROADY, (ii, jj), Q[:, 1])
     kx = np.floor(cen[:, 0] / CH).astype(int); kz = np.floor(cen[:, 2] / CH).astype(int)
     keys = kx * 4096 + kz
     for k in np.unique(keys):
@@ -339,6 +344,126 @@ for key, tris in roofs.items():
             C(ck(m[0], m[1]))['walls'].append((a[0], a[1], b[0], b[1])); nw += 1
 print('wall segments', nw, flush=True)
 
+# ── 7E: road markings (centre lines, lane dividers, edge lines, zebra crossings) ──────────
+def road_y(x, z):
+    i, j = cell(x, z)
+    y = ROADY[i, j]
+    g = ground(x, z)
+    return np.where(y > g - 1.0, y, g + 0.1) + 0.03
+def stripe(c, x0, z0, x1, z1, w, col):
+    """a flat quad from (x0,z0) to (x1,z1), w wide, on the road"""
+    dx, dz = x1 - x0, z1 - z0; L = math.hypot(dx, dz)
+    if L < 0.05: return
+    nx, nz = -dz / L * w / 2, dx / L * w / 2
+    xs = np.array([x0 + nx, x0 - nx, x1 - nx, x1 + nx]); zs = np.array([z0 + nz, z0 - nz, z1 - nz, z1 + nz])
+    ys = road_y(xs, zs)
+    C(ck((x0 + x1) / 2, (z0 + z1) / 2))['mk'].append((np.stack([xs, ys, zs], 1), col))
+def dashes(q, off, dash, gap, w, col):
+    """stripes along a polyline q (n,2), offset sideways by off; dash=0 for a solid line"""
+    seg = np.diff(q, axis=0); L = np.linalg.norm(seg, axis=1)
+    nrm = np.stack([-seg[:, 1], seg[:, 0]], 1) / np.maximum(L, 1e-6)[:, None]
+    pos = 0.0
+    for k in range(len(seg)):
+        if L[k] < 0.1: continue
+        a = q[k] + nrm[k] * off; b2 = q[k + 1] + nrm[k] * off
+        if dash == 0:
+            n = max(1, int(L[k] / 6))
+            for t in range(n):
+                p0 = a + (b2 - a) * (t / n); p1 = a + (b2 - a) * ((t + 1) / n)
+                stripe(None, p0[0], p0[1], p1[0], p1[1], w, col)
+            continue
+        t = 0.0
+        while t < L[k]:
+            ph = (pos + t) % (dash + gap)
+            if ph < dash:
+                e = min(L[k], t + dash - ph)
+                p0 = a + (b2 - a) * (t / L[k]); p1 = a + (b2 - a) * (e / L[k])
+                stripe(None, p0[0], p0[1], p1[0], p1[1], w, col)
+                t = e
+            else:
+                t += dash + gap - ph
+        pos += L[k]
+nm = 0
+for w in ways.values():
+    t = w.get('tags', {}); hw = t.get('highway')
+    if hw not in WIDTH or hw in ('service', 'living_street', 'pedestrian'): continue
+    if t.get('tunnel') in ('yes', 'building_passage') or t.get('area') == 'yes': continue
+    if (t.get('bridge') and t.get('bridge') != 'no') or (num(t.get('layer')) or 0) != 0: continue
+    r = road_line(w, step=6.0)
+    if r is None: continue
+    q, d, wd, _ = r
+    major = hw.replace('_link', '') in ('trunk', 'primary', 'secondary')
+    oneway = t.get('oneway') in ('yes', '1', '-1') or hw in ('motorway', 'motorway_link')
+    lanes = int(num(t.get('lanes')) or (1 if wd < 6 else 2 if wd < 10 else 4))
+    if wd >= 5.5:
+        # edge lines (white, solid)
+        dashes(q, wd / 2 - 0.35, 0, 0, 0.15, 0); dashes(q, -(wd / 2 - 0.35), 0, 0, 0.15, 0)
+    if not oneway and wd >= 5.0:
+        # the centre line: yellow and solid on main roads (no overtaking), white dashes on others
+        if major: dashes(q, 0.12, 0, 0, 0.15, 1); dashes(q, -0.12, 0, 0, 0.15, 1)
+        else: dashes(q, 0, 5.0, 5.0, 0.15, 0)
+        per = lanes // 2
+        for k in range(1, per):
+            o = (wd / 2) * k / per
+            dashes(q, o, 5.0, 5.0, 0.15, 0); dashes(q, -o, 5.0, 5.0, 0.15, 0)
+    elif oneway and lanes >= 2:
+        for k in range(1, lanes):
+            dashes(q, -wd / 2 + wd * k / lanes, 5.0, 5.0, 0.15, 0)
+    nm += 1
+# zebra crossings: OSM's crossing ways (footway=crossing) run across the road
+nz = 0
+for w in ways.values():
+    t = w.get('tags', {})
+    if t.get('footway') != 'crossing' and t.get('highway') != 'crossing': continue
+    if t.get('crossing') in ('unmarked', 'no'): continue
+    p = pts(w)
+    if len(p) < 2: continue
+    for a2, b3 in zip(p[:-1], p[1:]):
+        L = float(np.linalg.norm(b3 - a2))
+        if L < 2 or L > 45: continue
+        u = (b3 - a2) / L; v = np.array([-u[1], u[0]])
+        for s0 in np.arange(0.5, L - 0.3, 0.9):
+            c0 = a2 + u * (s0 + 0.225)
+            p0 = c0 - v * 1.6; p1 = c0 + v * 1.6
+            stripe(None, p0[0], p0[1], p1[0], p1[1], 0.45, 0)
+        nz += 1
+print('markings on', nm, 'roads,', nz, 'zebra crossings', flush=True)
+
+# ── 7E: traffic signals at OSM's signal nodes: a pole at the kerb, the arm over the road ──
+sig_nodes = {}
+for f in sorted(glob.glob(f'{WORK}/osm/part*.json')):
+    for e in json.load(open(f))['elements']:
+        if e['type'] == 'node' and e.get('tags', {}).get('highway') == 'traffic_signals':
+            sig_nodes[e['id']] = proj(e['lat'], e['lon'])
+nsig = 0; done = set()
+for w in ways.values():
+    t = w.get('tags', {}); hw = t.get('highway')
+    if hw not in WIDTH or not w.get('nodes'): continue
+    if t.get('tunnel') == 'yes' or (t.get('bridge') and t.get('bridge') != 'no'): continue
+    g = w.get('geometry') or []
+    for k, nid in enumerate(w['nodes']):
+        if nid not in sig_nodes or nid in done or k >= len(g) or not g[k]: continue
+        done.add(nid)
+        a0 = g[max(0, k - 1)]; a1 = g[min(len(g) - 1, k + 1)]
+        if not a0 or not a1: continue
+        x0, z0 = proj(a0['lat'], a0['lon']); x1, z1 = proj(a1['lat'], a1['lon'])
+        L = math.hypot(x1 - x0, z1 - z0)
+        if L < 0.5: continue
+        tx, tz = (x1 - x0) / L, (z1 - z0) / L
+        lanes = num(t.get('lanes'))
+        wd = float(np.clip(num(t.get('width')) or (lanes * 3.25 + 0.5 if lanes else WIDTH[hw]), 3, 30))
+        x, z = sig_nodes[nid]
+        # Japan drives on the left: the pole on the left kerb, facing the oncoming traffic
+        for side in (1, -1):
+            px = x + (-tz) * (wd / 2 + 1.2) * side; pz = z + tx * (wd / 2 + 1.2) * side
+            if shapely.contains_xy(corridor, px, pz) and shapely.distance(LineString(np.vstack([lap, lap[:1]])), shapely.points(px, pz)) < 6.5: continue
+            ci, cj = cell(px, pz)
+            if HM[ci, cj] > ground(px, pz) + 1.5: continue
+            ang = math.atan2(tz * side, -tx * side)  # the arm points over the road
+            C(ck(px, pz))['sig'].append((px, float(ground(px, pz)), pz, ang, min(wd / 2, 5.5)))
+            nsig += 1
+print('traffic signals', nsig, flush=True)
+
 # ── street lamps ────────────────────────────────────────────────────────
 nl = 0
 for w in ways.values():
@@ -482,6 +607,14 @@ for (cx, cz) in keys:
         mesh('b', [p['P'] for p in c['b']], [p['I'] for p in c['b']],
              [('X', UVq), ('A', np.concatenate([p['A'] for p in c['b']])), ('B', np.concatenate([p['B'] for p in c['b']])[:, None])])
         meta['density'] = round(d, 2); meta['islands'] = len(isl)
+    if c['mk']:
+        # 7E: road markings: flat quads (colour 0 white, 1 yellow)
+        Q = np.concatenate([m[0] for m in c['mk']]); col = np.repeat(np.array([m[1] for m in c['mk']], np.uint8), 4)
+        n = len(c['mk']); base = np.arange(n) * 4
+        I = np.stack([base, base + 1, base + 2, base, base + 2, base + 3], 1).ravel()
+        mesh('m', [Q.astype(np.float32)], [I.reshape(-1, 3)], [('X', col[:, None])])
+    if c['sig']:
+        Sg = np.array(c['sig']); put('sP', np.stack([q16(Sg[:, 0], ox, 32), q16(Sg[:, 1], 0, 32), q16(Sg[:, 2], oz, 32), np.round(Sg[:, 3] * 1000).astype(np.int16), np.round(Sg[:, 4] * 100).astype(np.int16)], 1).ravel())
     if c['trees']:
         T = np.array(c['trees']); put('tP', np.stack([q16(T[:, 0], ox, 32), q16(ground(T[:, 0], T[:, 1]), 0, 32), q16(T[:, 1], oz, 32), np.round(T[:, 2] * 100).astype(np.int16)], 1).ravel())
     if c['walls']:

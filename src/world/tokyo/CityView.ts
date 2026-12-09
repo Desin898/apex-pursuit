@@ -13,6 +13,7 @@ import type { WorldData } from '../WorldData';
 import { TOKYO_CHUNK, TOKYO_CHUNKS } from './data';
 import { tokyoB64 } from './venue';
 import { assetUrl } from '../../ui/art';
+import { groundUniforms, patchGround, unpatchGround } from '../../fx/Reflections';
 
 const CH = TOKYO_CHUNK;
 const LOAD_R = 950;
@@ -66,6 +67,33 @@ export class CityView {
   /** 7C: shared uniforms of the city shader */
   readonly u = { uNight: { value: 0 }, uSigns: { value: 0.5 }, uWin: { value: 0 } };
   readonly lampMat: THREE.MeshStandardMaterial;
+  /** 7E: road markings, traffic signals */
+  private markMat: THREE.MeshStandardMaterial;
+  private sigGeo: THREE.BufferGeometry;
+  private sigLampGeo: THREE.BufferGeometry;
+  private sigLampMat: THREE.MeshBasicMaterial;
+  private signals: { id: string; lamps: THREE.InstancedMesh; axis: number[] }[] = [];
+  /** 7E: lamp glow (halo sprites and light cones) */
+  readonly glowU = { uGlow: { value: 0 }, uCone: { value: 0 } };
+  private haloMat = haloMaterial(this.glowU);
+  private coneMat = coneMaterial(this.glowU);
+  private coneGeo = new THREE.CylinderGeometry(0.18, 3.4, 7.0, 20, 1, true).translate(0, 3.6, 1.75);
+  /** 7E: the lamp heads of every loaded chunk */
+  private lampHeads = new Map<string, THREE.Vector3[]>();
+  private nearBuf: { p: THREE.Vector3; d: number }[] = [];
+  /** the n street lamps nearest (x, z) */
+  nearLamps(x: number, z: number, n: number): THREE.Vector3[] {
+    const b = this.nearBuf;
+    b.length = 0;
+    for (const hs of this.lampHeads.values())
+      for (const p of hs) {
+        const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+        if (d < 120 * 120) b.push({ p, d });
+      }
+    b.sort((u, v) => u.d - v.d);
+    return b.slice(0, n).map((e) => e.p);
+  }
+  private sigPhase = -1;
   readonly lampHeadMat: THREE.MeshStandardMaterial;
   private lampGeo: THREE.BufferGeometry;
   private lampHeadGeo: THREE.BufferGeometry;
@@ -103,6 +131,19 @@ export class CityView {
     // the light each lamp lays on the street (night)
     this.poolMat = new THREE.MeshBasicMaterial({ map: poolTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.poolGeo = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2).translate(0, 0.12, 1.9);
+    // 7E: road paint (a little worn, wet with the road), traffic signals
+    this.markMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+    markWear(this.markMat);
+    patchGround(this.markMat, true, 'mark');
+    {
+      const pole = new THREE.CylinderGeometry(0.1, 0.12, 5.6, 8).translate(0, 2.8, 0);
+      const arm = new THREE.CylinderGeometry(0.07, 0.07, 4.2, 6).rotateX(Math.PI / 2).translate(0, 5.4, 2.1);
+      const head = new THREE.BoxGeometry(1.25, 0.42, 0.3).translate(0, 5.05, 3.9);
+      const visor = new THREE.BoxGeometry(1.3, 0.05, 0.42).translate(0, 5.28, 3.82);
+      this.sigGeo = mergeGeo([pole, arm, head, visor]);
+      this.sigLampGeo = new THREE.CircleGeometry(0.13, 14).rotateY(Math.PI).translate(0, 5.05, 3.74);
+      this.sigLampMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    }
     this.treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
     // a small street tree: trunk and a round crown (vertex colours), 1 unit = scale 1
     const trunk = new THREE.CylinderGeometry(0.12, 0.16, 2.6, 6).translate(0, 1.3, 0);
@@ -114,7 +155,16 @@ export class CityView {
       g.setAttribute('color', new THREE.BufferAttribute(a, 3));
       return g.toNonIndexed();
     };
-    const parts = [paint(trunk, new THREE.Color(0x4a3a2c)), paint(crown, new THREE.Color(0x3d5a2a))];
+    // 7E: a fuller crown: four lobes of different size and shade (zelkova / ginkgo street trees)
+    const lobes = [
+      [0, 3.7, 0, 1.45, 0x3f5d2b],
+      [0.75, 3.25, 0.35, 1.05, 0x4a6a31],
+      [-0.6, 3.35, -0.45, 1.1, 0x365225],
+      [0.1, 4.45, -0.2, 0.95, 0x55753a],
+    ] as const;
+    const parts = [paint(trunk, new THREE.Color(0x4a3a2c))];
+    void crown;
+    for (const [x, y, z, r, c] of lobes) parts.push(paint(new THREE.IcosahedronGeometry(r, 1).scale(1, 1.1, 1).translate(x, y, z), new THREE.Color(c)));
     this.treeGeo = mergeSimple(parts);
     scene.add(this.group);
     // the city's buildings are walls for every car
@@ -128,8 +178,12 @@ export class CityView {
   }
 
   /** 7C: the time of day's lights (Environment's preset: windows, signs, lamps, pools) */
-  setLights(windows: number, signs: number, lamps: number, pools: number): void {
+  setLights(windows: number, signs: number, lamps: number, pools: number, haze = 0): void {
     const night = Math.max(0, Math.min(1, (lamps - 3.0) / 2.6));
+    // 7E: the glow round each lamp and the cone of light under it: you see light in the air
+    // when the air is wet or hazy, and only once the lamps are on
+    this.glowU.uGlow.value = night * (0.45 + 0.8 * haze);
+    this.glowU.uCone.value = night * (0.05 + 0.3 * haze);
     this.u.uNight.value = night;
     this.u.uWin.value = 0.1 + night * 0.9 + Math.max(0, windows - 3.6) * 0.2;
     this.u.uSigns.value = signs;
@@ -139,10 +193,41 @@ export class CityView {
     this.poolMat.visible = pk > 0.02;
   }
 
+  /** 7E: the traffic signals' lights: a 34 s cycle, the two directions taking turns */
+  private updateSignals(): void {
+    const t = performance.now() / 1000;
+    const ph = Math.floor(t * 2);
+    if (ph === this.sigPhase) return;
+    this.sigPhase = ph;
+    const cyc = t % 34;
+    const state = (axis: number) => {
+      const c = (cyc + axis * 17) % 34;
+      return c < 13 ? 2 : c < 16 ? 1 : 0; // 2 green, 1 amber, 0 red
+    };
+    const DIM = [0.06, 0.05, 0.04];
+    const ON = [
+      [3.2, 0.25, 0.15],
+      [3.0, 1.6, 0.1],
+      [0.2, 2.6, 1.6],
+    ];
+    for (const s of this.signals) {
+      const a = s.lamps.instanceColor!.array as Float32Array;
+      for (let i = 0; i < s.axis.length; i++) {
+        const st = state(s.axis[i]);
+        // left to right: green, amber, red (Japan)
+        const lit = [st === 2, st === 1, st === 0];
+        const col = [ON[2], ON[1], ON[0]];
+        for (let k = 0; k < 3; k++) a.set(lit[k] ? col[k] : DIM, (i * 3 + k) * 3);
+      }
+      s.lamps.instanceColor!.needsUpdate = true;
+    }
+  }
+
   /** per frame, with the camera (or player) position */
   update(x: number, z: number): void {
     this.lastX = x;
     this.lastZ = z;
+    this.updateSignals();
     // build at most one waiting chunk per frame
     const r = this.queue.shift();
     if (r) this.build(r);
@@ -282,10 +367,13 @@ export class CityView {
       const col = new Float32Array(n * 3);
       const uv = new Float32Array(n * 2);
       const uv1 = new Float32Array(n * 2);
+      const kind = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         const k = K ? K[i] : 0;
-        const c = k === 1 ? [0.36, 0.36, 0.37] : k === 2 ? [0.34, 0.46, 0.24] : [0.78, 0.76, 0.72];
+        // 7E: base colours: asphalt, pavers, grass (the shader adds the detail)
+        const c = k === 1 ? [0.3, 0.3, 0.31] : k === 2 ? [0.3, 0.42, 0.22] : [0.66, 0.64, 0.6];
         col.set(c, i * 3);
+        kind[i] = k;
         uv[i * 2] = P[i * 3] / 3;
         uv[i * 2 + 1] = P[i * 3 + 2] / 3;
         uv1[i * 2] = (P[i * 3] - ox) / CH;
@@ -296,15 +384,18 @@ export class CityView {
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
+      g.setAttribute('cityK', new THREE.BufferAttribute(kind, 1));
       index(g, parts.gI);
       g.computeVertexNormals();
-      let mat = this.groundMat;
+      // a material per chunk (its own baked shadows), with the city ground shader and the wet road
+      const mat = this.groundMat.clone();
       if (aoTex) {
-        mat = this.groundMat.clone();
         mat.aoMap = aoTex;
         mat.aoMapIntensity = 1;
-        disp.push(mat);
       }
+      cityGround(mat);
+      patchGround(mat, true, 'city');
+      disp.push(mat, { dispose: () => unpatchGround(mat) });
       const m = new THREE.Mesh(g, mat);
       m.receiveShadow = true;
       grp.add(m);
@@ -363,6 +454,54 @@ export class CityView {
       grp.add(im);
       disp.push({ dispose: () => im.dispose() });
     }
+    // 7E: road markings
+    if (parts.mP) {
+      const g = new THREE.BufferGeometry();
+      const P = pos(parts.mP);
+      const n = P.length / 3;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) col.set(parts.mX && parts.mX[i] === 1 ? [0.82, 0.58, 0.12] : [0.86, 0.86, 0.84], i * 3);
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      index(g, parts.mI);
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, this.markMat);
+      m.receiveShadow = true;
+      m.renderOrder = 1;
+      grp.add(m);
+      disp.push(g);
+    }
+    // 7E: traffic signals (pole, arm, head, and the three lamps, cycling)
+    if (parts.sP) {
+      const S = parts.sP;
+      const n = S.length / 5;
+      const body = new THREE.InstancedMesh(this.sigGeo, this.lampMat, n);
+      const lamps = new THREE.InstancedMesh(this.sigLampGeo, this.sigLampMat, n * 3);
+      const m4 = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const one = new THREE.Vector3(1, 1, 1);
+      const p = new THREE.Vector3();
+      const up = new THREE.Vector3(0, 1, 0);
+      const off = new THREE.Matrix4();
+      const axis: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const ang = S[i * 5 + 3] / 1000;
+        p.set(S[i * 5] / 32 + ox, S[i * 5 + 1] / 32, S[i * 5 + 2] / 32 + oz);
+        q.setFromAxisAngle(up, ang);
+        m4.compose(p, q, one);
+        body.setMatrixAt(i, m4);
+        for (let k = 0; k < 3; k++) {
+          off.makeTranslation(-0.36 + k * 0.36, 0, 0);
+          lamps.setMatrixAt(i * 3 + k, m4.clone().multiply(off));
+        }
+        // the two directions at a crossing take turns
+        axis.push(Math.round(ang / (Math.PI / 2)) & 1);
+      }
+      lamps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 9), 3);
+      grp.add(body, lamps);
+      this.signals.push({ id: raw.id, lamps, axis });
+      disp.push({ dispose: () => (body.dispose(), lamps.dispose(), (this.signals = this.signals.filter((x) => x.lamps !== lamps))) });
+    }
     // 7C: street lamps and their pools of light
     if (parts.lP) {
       const L = parts.lP;
@@ -385,6 +524,28 @@ export class CityView {
       }
       pools.renderOrder = 2;
       grp.add(poles, heads, pools);
+      // 7E: where the lamp heads are (for the rain lights and the glow halos)
+      const hp: THREE.Vector3[] = [];
+      for (let i = 0; i < n; i++) {
+        const a = L[i * 4 + 3] / 1000;
+        hp.push(new THREE.Vector3(L[i * 4] / 32 + ox + Math.sin(a) * 1.75, L[i * 4 + 1] / 32 + 7.15, L[i * 4 + 2] / 32 + oz + Math.cos(a) * 1.75));
+      }
+      this.lampHeads.set(raw.id, hp);
+      {
+        const hg = new THREE.BufferGeometry().setFromPoints(hp);
+        const halos = new THREE.Points(hg, this.haloMat);
+        halos.renderOrder = 6;
+        halos.frustumCulled = false;
+        const cones = new THREE.InstancedMesh(this.coneGeo, this.coneMat, n);
+        for (let i = 0; i < n; i++) {
+          poles.getMatrixAt(i, m4);
+          cones.setMatrixAt(i, m4);
+        }
+        cones.renderOrder = 5;
+        grp.add(halos, cones);
+        disp.push(hg, { dispose: () => cones.dispose() });
+      }
+      disp.push({ dispose: () => this.lampHeads.delete(raw.id) });
       disp.push({ dispose: () => (poles.dispose(), heads.dispose(), pools.dispose()) });
     }
     // walls (collision): segments in a 16 m grid
@@ -530,6 +691,8 @@ function cityAttrs(g: THREE.BufferGeometry, A: ArrayLike<number> | undefined, B:
 function cityShader(mat: THREE.MeshStandardMaterial, u: CityView['u'], plain: boolean): void {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
+    sh.uniforms.uWet = groundUniforms.uWet;
+    sh.uniforms.uTime = groundUniforms.uTime;
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
@@ -560,6 +723,8 @@ vCityBase = cityB;`,
 uniform float uNight;
 uniform float uSigns;
 uniform float uWin;
+uniform float uWet;
+uniform float uTime;
 varying vec3 vCityW;
 varying float vCitySky;
 varying float vCityBase;
@@ -591,6 +756,17 @@ vec3 cityNeon(float h) {
   // baked sky light (decks and bridges keep a little more: their undersides see the bright street)
   diffuseColor.rgb *= mix(use > 3.5 ? 0.6 : 0.34, 1.06, vCitySky);
   if (use > 3.5) totalEmissiveRadiance += diffuseColor.rgb * 0.06 * (1.0 - uNight * 0.7);
+  // 7E: grime: dirt at the foot of the walls, streaks running down from ledges; rain darkens and wets it
+  if (wall > 0.01) {
+    float hy0 = vCityW.y - vCityBase;
+    vec2 tg0 = vec2(-fn.z, fn.x);
+    float al0 = dot(vCityW.xz, normalize(tg0 + 1e-5));
+    float streak = cityHash(vec3(floor(al0 * 2.3), 5.0, vCitySeed)) * (0.6 + 0.4 * fract(sin(hy0 * 0.11 + al0) * 43.0));
+    float grime = ${plain ? '0.2' : '0.1'} * streak * smoothstep(0.55, 1.0, streak) + 0.16 * (1.0 - smoothstep(0.0, 1.4, hy0));
+    diffuseColor.rgb *= 1.0 - grime * wall;
+  }
+  diffuseColor.rgb *= mix(1.0, 0.74, uWet * wall);
+  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.45, uWet);
   if (use < 3.5 && wall > 0.01) {
     float hy = vCityW.y - vCityBase;
     float fl = floor(hy / vCityStorey);
@@ -604,16 +780,28 @@ vec3 cityNeon(float h) {
     // how many pixels a window is: far away they melt into an even glow (no flicker, no noise)
     float px = max(fwidth(al / colw), fwidth(hy / vCityStorey));
     float far = smoothstep(0.12, 0.45, px);
-    ${plain ? `// plain blocks: rows of dark glass by day
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.19, 0.23), 0.62 * mix(win, 0.3, far) * step(0.5, fl));` : ''}
+    ${plain ? `// plain blocks: rows of dark glass by day, smooth enough to reflect the sky and the street
+    float glass = mix(win, 0.3, far) * step(0.5, fl);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.16, 0.2), 0.62 * glass);
+    roughnessFactor = mix(roughnessFactor, 0.12, glass);
+    metalnessFactor = mix(metalnessFactor, 0.55, glass);` : `// photo walls: their dark parts are glass
+    float glassT = smoothstep(0.3, 0.1, lum0) * wall;
+    roughnessFactor = mix(roughnessFactor, 0.2, glassT);
+    metalnessFactor = mix(metalnessFactor, 0.4, glassT);`}
     float h1 = cityHash(vec3(ci, fl, vCitySeed));
     float h2 = cityHash(vec3(ci * 1.7, fl + 11.0, vCitySeed + 5.0));
     float prob = use < 0.5 ? 0.22 : use < 1.5 ? 0.3 : use < 2.5 ? 0.46 : 0.2;
     // the photo's windows are its dark parts: light those up more
     ${plain ? 'float dark = 1.0;' : 'float dark = 0.15 + 1.1 * smoothstep(0.3, 0.06, lum0);'}
     vec3 wc = (use > 1.5 && h2 > 0.35 ? vec3(0.72, 0.86, 1.0) : vec3(1.0, 0.74, 0.44)) * (0.3 + 0.6 * h2);
-    float lit = mix(step(h1, prob) * win, prob * 0.32 * wall, far) * step(0.5, fl);
+    ${plain ? `float lit = mix(step(h1, prob) * win, prob * 0.32 * wall, far) * step(0.5, fl);` : `// photo walls: whole stretches of a floor are lit (a block ~7 m wide), through the photo's own windows
+    float hb = cityHash(vec3(floor(al / 7.0), fl, vCitySeed));
+    float dm = smoothstep(0.24, 0.07, dot(texture(map, vMapUv, 1.0).rgb, vec3(0.3, 0.55, 0.15)));
+    float lit = mix(step(hb, prob * 1.2) * dm, prob * 0.3, far) * wall * step(0.5, fl);
+    dark = 1.0;`}
     dark = mix(dark, 0.7, far);
+    // homes: now and then the blue flicker of a TV
+    if (use < 1.5 && h2 < 0.2) wc = vec3(0.32, 0.5, 1.0) * (0.55 + 0.3 * sin(uTime * (3.0 + 9.0 * h1) + h1 * 40.0) + 0.15 * sin(uTime * 17.0 + h2 * 9.0));
     // shop fronts along the street
     float hs0 = cityHash(vec3(floor(al / 5.0), 1.0, vCitySeed));
     float fs = fract(al / 5.0);
@@ -635,4 +823,179 @@ vec3 cityNeon(float h) {
 }`,
       );
   };
+}
+
+/** 7E: road paint wears off (tyre tracks, age): blotches of the road showing through */
+function markWear(mat: THREE.MeshStandardMaterial): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMkW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMkW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vMkW;
+float mkN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5), b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5);
+  float c = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5), d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  float w = mkN(vMkW.xz * 1.7) * 0.6 + mkN(vMkW.xz * 7.0) * 0.4;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.27, 0.28), smoothstep(0.55, 0.85, w) * 0.85);
+}`,
+      );
+  };
+}
+
+/**
+ * 7E: the city's ground: asphalt with cracks, repair patches, oil stains and manhole covers;
+ * pavements of small pavers; grass with some life in it; and in the rain, a dark wet film with
+ * puddles in the dips (smooth enough for the wet-road mirror to show the lights in them).
+ */
+function cityGround(mat: THREE.MeshStandardMaterial): void {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = groundUniforms.uWet;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float cityK;\nvarying float vCK;\nvarying vec3 vCW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCK = cityK;\nvCW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying float vCK;
+varying vec3 vCW;
+float cgH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cgN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(cgH(i), cgH(i + vec2(1, 0)), f.x), mix(cgH(i + vec2(0, 1)), cgH(i + vec2(1, 1)), f.x), f.y); }
+// thin crack lines: the edges between random cells
+float cgCrack(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y));
+    vec2 o = vec2(cgH(i + g), cgH(i + g + 17.3));
+    float d = length(g + o - f);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return 1.0 - smoothstep(0.0, 0.045, d2 - d1);
+}
+float cgPuddle(vec2 p) { return smoothstep(0.6, 0.74, cgN(p * 0.085) * 0.7 + cgN(p * 0.31) * 0.3); }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+{
+  vec2 p = vCW.xz;
+  float dist = length(vCW - cameraPosition);
+  float fine = 1.0 - smoothstep(25.0, 70.0, dist); // fine detail fades out with distance (no shimmer)
+  if (vCK < 0.5) {
+    // pavers, 30 x 15 cm, laid in a running bond, each a slightly different shade
+    vec2 t = p / vec2(0.3, 0.15);
+    t.x += floor(t.y) * 0.5;
+    vec2 f = fract(t);
+    float joint = max(1.0 - smoothstep(0.0, 0.08, f.x), 1.0 - smoothstep(0.0, 0.14, f.y));
+    diffuseColor.rgb *= mix(1.0, (0.88 + 0.2 * cgH(floor(t))) * (1.0 - 0.3 * joint), fine);
+    diffuseColor.rgb *= 0.86 + 0.24 * cgN(p * 0.25);
+  } else if (vCK < 1.5) {
+    // asphalt: big repair patches, cracks in places, oil and tyre stains, manhole covers
+    vec2 c = floor(p / 9.0);
+    vec2 f = fract(p / 9.0);
+    float hp = cgH(c);
+    float pm = step(hp, 0.2) * step(0.1 + 0.3 * cgH(c + 3.1), f.x) * step(f.x, 0.55 + 0.4 * cgH(c + 5.7)) * step(0.15, f.y) * step(f.y, 0.65 + 0.3 * cgH(c + 1.3));
+    diffuseColor.rgb *= mix(1.0, 0.74 + 0.12 * hp, pm);
+    float cr = cgCrack(p * 0.6) * smoothstep(0.55, 0.75, cgN(p * 0.04 + 3.0)) * (1.0 - pm);
+    diffuseColor.rgb *= 1.0 - 0.5 * cr * fine;
+    float st = smoothstep(0.6, 0.82, cgN(p * 0.33 + 7.0)) * smoothstep(0.4, 0.7, cgN(p * 0.05 + 11.0));
+    diffuseColor.rgb *= 1.0 - 0.32 * st;
+    vec2 mc = floor(p / 23.0);
+    vec2 mo = (mc + 0.3 + 0.4 * vec2(cgH(mc + 2.0), cgH(mc + 4.0))) * 23.0;
+    float dm = length(p - mo);
+    if (cgH(mc + 9.0) < 0.4) {
+      float disc = 1.0 - smoothstep(0.31, 0.33, dm);
+      float rings = step(0.5, fract(dm * 9.0)) * 0.2 + 0.85;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.18) * rings, disc);
+    }
+  } else {
+    diffuseColor.rgb *= 0.78 + 0.44 * cgN(p * 0.4) * (0.7 + 0.3 * cgN(p * 2.3));
+  }
+  // rain: everything darkens as it soaks; road dips fill with water
+  float pud = cgPuddle(p) * step(0.5, vCK) * step(vCK, 1.5);
+  diffuseColor.rgb *= mix(1.0, 0.6 - 0.15 * pud, uWet);
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+{
+  float pud = cgPuddle(vCW.xz) * step(0.5, vCK) * step(vCK, 1.5);
+  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.5, uWet);
+  roughnessFactor = mix(roughnessFactor, 0.05, uWet * pud);
+}`,
+      );
+  };
+}
+
+/** 7E: a soft round glow round each lamp head (additive, sized in metres, fades up close) */
+function haloMaterial(u: CityView['glowU']): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: u,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      uniform float uGlow;
+      varying float vK;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        float d = -mv.z;
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(5.5 * projectionMatrix[1][1] * 360.0 / max(d, 1.0), 2.0, 260.0);
+        vK = uGlow * smoothstep(2.0, 9.0, d) * (1.0 - smoothstep(260.0, 420.0, d));
+      }`,
+    fragmentShader: `
+      varying float vK;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5;
+        float r = length(c) * 2.0;
+        float g = exp(-r * r * 5.0) * 0.8 + exp(-r * r * 40.0) * 0.9;
+        gl_FragColor = vec4(vec3(1.0, 0.82, 0.58) * g * vK, 1.0);
+      }`,
+  });
+}
+
+/** 7E: the cone of lamplight in wet or hazy air: brightest under the lamp, fading to the ground */
+function coneMaterial(u: CityView['glowU']): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: u,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying float vH;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vH = clamp(position.y / 7.0, 0.0, 1.0);
+        vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform float uCone;
+      varying float vH;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float edge = 1.0 - abs(dot(normalize(vN), normalize(vV))); // brighter where you look through more of it
+        float a = uCone * pow(vH, 1.6) * (0.35 + 0.65 * edge);
+        gl_FragColor = vec4(vec3(1.0, 0.84, 0.6) * a, 1.0);
+      }`,
+  });
 }

@@ -140,6 +140,11 @@ export function patchGround(mat: THREE.MeshStandardMaterial, reflective: boolean
   mat.needsUpdate = true;
 }
 
+/** 7E: forget a patched material that's being thrown away (the city's chunks come and go) */
+export function unpatchGround(mat: THREE.Material): void {
+  patched.delete(mat as THREE.MeshStandardMaterial);
+}
+
 /** Switch the features on or off for every patched material (recompiles only when it changes). */
 export function setGroundFeatures(wet: boolean, far: boolean): void {
   for (const m of patched) {

@@ -606,7 +606,7 @@ export class Environment {
     for (const m of v.mats.signs) m.emissiveIntensity = p.signs;
     v.mats.lamps.emissiveIntensity = p.lamps;
     for (const m of v.mats.floods) m.emissiveIntensity = p.lamps * 1.15;
-    v.city?.setLights(p.windows, p.signs, p.lamps, p.pools);
+    v.city?.setLights(p.windows, p.signs, p.lamps, p.pools, Math.min(1, p.rain + p.fogD * 160));
     this.pools.visible = p.pools > 0.01;
     this.poolMat.color.setRGB(1.0 * p.pools * 0.5, 0.8 * p.pools * 0.5, 0.55 * p.pools * 0.5);
     // floodlights: on at dusk, full at night (a little more in the rain, where they reflect)
@@ -887,6 +887,13 @@ export class Environment {
         const hk = 1.6 * p.carLights * this.headScale;
         const b = player.localToWorld(this.tmpV.set(0, 0.9, 7));
         L.push({ x: b.x, y: b.y, z: b.z, r: hk, g: hk * 1.02, b: hk * 1.08, falloff: 0.06 });
+      }
+      // 7E: Tokyo: the city's street lamps nearest the camera light the rain too
+      if (this.v.city && lampI > 0.01) {
+        for (const h of this.v.city.nearLamps(cam.x, cam.z, 6)) {
+          if (L.length >= 9) break;
+          L.push({ x: h.x, y: h.y - 1.2, z: h.z, r: lampI, g: lampI * 0.84, b: lampI * 0.62, falloff: 0.045 });
+        }
       }
       for (const g of this.rainCarLights) if (L.length < 12) L.push(g);
       // the rain shows in the ambient light too, more so in a downpour
