@@ -1,0 +1,76 @@
+{
+ "id": "veyron",
+ "name": "Veyron Legend",
+ "maker": "Bugatti",
+ "year": 2014,
+ "sound": "x1",
+ "price": 2100000,
+ "set": {
+  "torque": 1318.7,
+  "idleRpm": 900,
+  "redlineRpm": 6400,
+  "upshiftRpm": 6200,
+  "gearRatios": [
+   2.096,
+   1.65,
+   1.299,
+   1.023,
+   0.805,
+   0.634,
+   0.499
+  ],
+  "finalDrive": 3.8,
+  "mass": 1990,
+  "dragCoef": 0.438,
+  "downforce": 1.3,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    4608,
+    1.0
+   ],
+   [
+    5760,
+    0.96
+   ],
+   [
+    6400,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.026,
+  "yawInertia": 1.372
+ },
+ "editions": [
+  {
+   "id": "ettore",
+   "name": "Ettore Bugatti",
+   "tagline": "The Legend edition: two-tone blue, horseshoe grille, 1200 hp.",
+   "number": 1,
+   "paint": 4,
+   "color": 1715292,
+   "finish": "metallic",
+   "rim": 12633290,
+   "caliper": 1715292
+  }
+ ],
+ "credit": "Model Information:\n* title:\t2014 Bugatti Veyron Legend Ettore Bugatti\n* source:\thttps://sketchfab.com/3d-models/2014-bugatti-veyron-legend-ettore-bugatti-0fc187a6059a489ab6dc3063e42ea779\n* author:\tDdiaz Design (https://sketchfab.com/ddiaz-design)\n\nModel License:\n* license type:\tCC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)\n* requirements:\tAuthor must be credited. No commercial use. Modified versions must have the same license.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"2014 Bugatti Veyron Legen"
+}

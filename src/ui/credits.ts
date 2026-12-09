@@ -2,6 +2,66 @@
 // While the sky pano (CC-BY-NC-SA-4.0) is in the game, the game must stay non-commercial.
 export const CREDITS: { what: string; line: string; url: string }[] = [
   {
+    what: "Car: McLaren W1",
+    line: "This work is based on \"2025 McLaren W1\" (https://sketchfab.com/3d-models/2025-mclaren-w1-519ee6f9089b4d548cd4384ef159f62e) by Ddiaz Design (https://sketchfab.com/ddiaz-design) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+    url: "https://sketchfab.com/3d-models/2025-mclaren-w1-519ee6f9089b4d548cd4384ef159f62e",
+  },
+  {
+    what: "Car: Aston Martin DB12",
+    line: "This work is based on \"2024 Aston Martin DB12\" (https://sketchfab.com/3d-models/2024-aston-martin-db12-8c4ca9512b5344b394df814642be2f3d) by Ddiaz Design (https://sketchfab.com/ddiaz-design) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+    url: "https://sketchfab.com/3d-models/2024-aston-martin-db12-8c4ca9512b5344b394df814642be2f3d",
+  },
+  {
+    what: "Car: Bugatti Tourbillon",
+    line: "This work is based on \"2026 Bugatti Tourbillon\" (https://sketchfab.com/3d-models/2026-bugatti-tourbillon-4f63f5a74611477989cefd9861b9784a) by Ddiaz Design (https://sketchfab.com/ddiaz-design) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+    url: "https://sketchfab.com/3d-models/2026-bugatti-tourbillon-4f63f5a74611477989cefd9861b9784a",
+  },
+  {
+    what: "Car: Bugatti Veyron Legend",
+    line: "This work is based on \"2014 Bugatti Veyron Legend Ettore Bugatti\" (https://sketchfab.com/3d-models/2014-bugatti-veyron-legend-ettore-bugatti-0fc187a6059a489ab6dc3063e42ea779) by Ddiaz Design (https://sketchfab.com/ddiaz-design) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+    url: "https://sketchfab.com/3d-models/2014-bugatti-veyron-legend-ettore-bugatti-0fc187a6059a489ab6dc3063e42ea779",
+  },
+  {
+    what: "Car: Koenigsegg Jesko",
+    line: "This work is based on \"2020 Koenigsegg Jesko\" (https://sketchfab.com/3d-models/2020-koenigsegg-jesko-c657f51fb0db43e38fea172dfa385287) by Ddiaz Design (https://sketchfab.com/ddiaz-design) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    url: "https://sketchfab.com/3d-models/2020-koenigsegg-jesko-c657f51fb0db43e38fea172dfa385287",
+  },
+  {
+    what: "Car: Aston Martin Valhalla",
+    line: "This work is based on \"2026 Aston Martin Valhalla\" (https://sketchfab.com/3d-models/2026-aston-martin-valhalla-deeba86cc31e47de90237cafdf2be348) by Ddiaz Design (https://sketchfab.com/ddiaz-design) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+    url: "https://sketchfab.com/3d-models/2026-aston-martin-valhalla-deeba86cc31e47de90237cafdf2be348",
+  },
+  {
+    what: "Car: Aston Martin Vulcan",
+    line: "This work is based on \"Aston Martin Vulcan\" (https://sketchfab.com/3d-models/aston-martin-vulcan-707342c93db7411bb29c077d3ef2b147) by Outlaw Games™ (https://sketchfab.com/Outlaw_Games) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)",
+    url: "https://sketchfab.com/3d-models/aston-martin-vulcan-707342c93db7411bb29c077d3ef2b147",
+  },
+  {
+    what: "Car: BMW M4 Widebody",
+    line: "This work is based on \"BMW M4 Widebody Modified\" (https://sketchfab.com/3d-models/bmw-m4-widebody-modified-4738e45152e144abac79da2a2b9a4c49) by VTDAT23 (https://sketchfab.com/VTDAT23) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    url: "https://sketchfab.com/3d-models/bmw-m4-widebody-modified-4738e45152e144abac79da2a2b9a4c49",
+  },
+  {
+    what: "Car: Koenigsegg Gemera",
+    line: "This work is based on \"Free Koenigsegg Gemera\" (https://sketchfab.com/3d-models/free-koenigsegg-gemera-8bae74bd359940508717afb5c1f212a3) by Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    url: "https://sketchfab.com/3d-models/free-koenigsegg-gemera-8bae74bd359940508717afb5c1f212a3",
+  },
+  {
+    what: "Car: Lamborghini Aventador",
+    line: "This work is based on \"Lamborghini Aventador\" (https://sketchfab.com/3d-models/lamborghini-aventador-2263b49846d840618046538012720c59) by BlackCube (https://sketchfab.com/blackcube4) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    url: "https://sketchfab.com/3d-models/lamborghini-aventador-2263b49846d840618046538012720c59",
+  },
+  {
+    what: "Car: McLaren 720S Spider",
+    line: "This work is based on \"McLaren 720s Spider\" (https://sketchfab.com/3d-models/mclaren-720s-spider-e820cf40821940bcafebf24bec693d16) by Mpgs Studios (https://sketchfab.com/mpgs.studio) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    url: "https://sketchfab.com/3d-models/mclaren-720s-spider-e820cf40821940bcafebf24bec693d16",
+  },
+  {
+    what: "Car: Pagani Huayra R",
+    line: "This work is based on \"Pagani Huayra R\" (https://sketchfab.com/3d-models/pagani-huayra-r-1dd0905daca245cb865a9e5affd61e4b) by kevin (ケビン) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    url: "https://sketchfab.com/3d-models/pagani-huayra-r-1dd0905daca245cb865a9e5affd61e4b",
+  },
+  {
     what: 'Google 3D city (optional test)',
     line: "Only when switched on with your own key: Google's Photorealistic 3D Tiles, streamed live and never stored. Google's logo and the data providers' credits are shown on screen while they are.",
     url: 'https://developers.google.com/maps/documentation/tile/policies',

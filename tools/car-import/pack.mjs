@@ -50,6 +50,8 @@ const entry = {
   sound: car.sound,
   role: car.role, // 5D.1: 'police' cars drive for the police and stay out of car select
   editions: car.editions ?? [],
+  price: car.price, // 9B: what it costs in the Autoshow (credits)
+  credit: car.credit, // 9B: the model's author and licence
   meta: { wheels: meta.wheels, steer: meta.steer, ...(car.meta ?? {}) },
   lod0: optimise('lod0.glb'),
   lodm: optimise('lodm.glb'),
@@ -71,8 +73,24 @@ for (const out of outs) {
   }
   writeFileSync(join(out, `${car.id}.carpack.json`), JSON.stringify(entry));
   const all = readdirSync(out).filter((f) => f.endsWith('.carpack.json')).sort();
-  const body = all.map((f) => `A.push(${readFileSync(join(out, f), 'utf8')});`).join('\n');
-  writeFileSync(join(out, 'cars.js'), `// APEX PURSUIT car pack, made by tools/car-import. Only share models you have the right to share.\n(function(){var A=window.__APEX_CARS__=window.__APEX_CARS__||[];\n${body}\n})();\n`);
-  const kb = Math.round(readFileSync(join(out, 'cars.js')).length / 1024);
+  // 9B: in parts of at most ~20 MB (hosts limit a file's size); cars.js writes the others in, in order
+  const parts = [[]];
+  let size = 0;
+  for (const f of all) {
+    const line = `A.push(${readFileSync(join(out, f), 'utf8')});`;
+    if (size + line.length > 20e6 && parts[parts.length - 1].length) {
+      parts.push([]);
+      size = 0;
+    }
+    parts[parts.length - 1].push(line);
+    size += line.length;
+  }
+  for (const f of readdirSync(out)) if (/^cars-\d+\.js$/.test(f)) rmSync(join(out, f));
+  const head = '// APEX PURSUIT car pack, made by tools/car-import. Only share models you have the right to share.\n';
+  const wrap = (lines) => `${head}(function(){var A=window.__APEX_CARS__=window.__APEX_CARS__||[];\n${lines.join('\n')}\n})();\n`;
+  parts.slice(1).forEach((p, i) => writeFileSync(join(out, `cars-${i + 1}.js`), wrap(p)));
+  const more = parts.slice(1).map((_, i) => `document.write('<script src="cars/cars-${i + 1}.js"><\\/script>');`).join('\n');
+  writeFileSync(join(out, 'cars.js'), wrap(parts[0]) + (more ? `${more}\n` : ''));
+  const kb = Math.round(parts.reduce((a, p) => a + p.join('').length, 0) / 1024);
   console.log(`${resolve(out)}/cars.js: ${all.length} car${all.length === 1 ? '' : 's'}, ${kb} kB`);
 }

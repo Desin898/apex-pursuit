@@ -1,0 +1,87 @@
+{
+ "id": "aventador",
+ "name": "Aventador",
+ "maker": "Lamborghini",
+ "year": 2012,
+ "sound": "x1",
+ "price": 400000,
+ "set": {
+  "torque": 579.2,
+  "idleRpm": 900,
+  "redlineRpm": 8500,
+  "upshiftRpm": 8300,
+  "gearRatios": [
+   3.246,
+   2.555,
+   2.012,
+   1.584,
+   1.247,
+   0.982,
+   0.773
+  ],
+  "finalDrive": 3.8,
+  "mass": 1575,
+  "dragCoef": 0.405,
+  "downforce": 1.3,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    6120,
+    1.0
+   ],
+   [
+    7650,
+    0.96
+   ],
+   [
+    8500,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.038,
+  "yawInertia": 1.086
+ },
+ "editions": [
+  {
+   "id": "lp700",
+   "name": "LP 700-4",
+   "tagline": "A naturally aspirated V12 behind your head. 700 hp.",
+   "number": 7,
+   "paint": 6,
+   "color": 8372010,
+   "finish": "pearl",
+   "rim": 1382171,
+   "caliper": 15906565
+  },
+  {
+   "id": "arancio",
+   "name": "Arancio",
+   "tagline": "Lamborghini orange, black wheels.",
+   "number": 70,
+   "paint": 3,
+   "color": 16738816,
+   "finish": "gloss",
+   "rim": 1382171,
+   "caliper": 1382171
+  }
+ ],
+ "credit": "Model Information:\n* title:\tLamborghini Aventador\n* source:\thttps://sketchfab.com/3d-models/lamborghini-aventador-2263b49846d840618046538012720c59\n* author:\tBlackCube (https://sketchfab.com/blackcube4)\n\nModel License:\n* license type:\tCC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)\n* requirements:\tAuthor must be credited. Commercial use is allowed.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"Lamborghini Aventador\" (https://sketchfab.com/3d-models/lamborghini-aventador-2263b49846d840618046538012720c59) by Black"
+}

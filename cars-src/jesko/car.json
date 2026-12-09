@@ -1,0 +1,87 @@
+{
+ "id": "jesko",
+ "name": "Jesko",
+ "maker": "Koenigsegg",
+ "year": 2020,
+ "sound": "x1",
+ "price": 3000000,
+ "set": {
+  "torque": 1323.9,
+  "idleRpm": 900,
+  "redlineRpm": 8500,
+  "upshiftRpm": 8300,
+  "gearRatios": [
+   2.642,
+   2.08,
+   1.637,
+   1.289,
+   1.015,
+   0.799,
+   0.629
+  ],
+  "finalDrive": 3.8,
+  "mass": 1420,
+  "dragCoef": 0.499,
+  "downforce": 1.5,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    6120,
+    1.0
+   ],
+   [
+    7650,
+    0.96
+   ],
+   [
+    8500,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.12,
+  "yawInertia": 0.979
+ },
+ "editions": [
+  {
+   "id": "attack",
+   "name": "Attack",
+   "tagline": "The track Jesko: the wing, the downforce, 1600 hp on E85.",
+   "number": 1,
+   "paint": 0,
+   "color": 15263978,
+   "finish": "gloss",
+   "rim": 1776672,
+   "caliper": 15906565
+  },
+  {
+   "id": "orange",
+   "name": "Tang Orange",
+   "tagline": "Koenigsegg orange over carbon.",
+   "number": 19,
+   "paint": 3,
+   "color": 16738842,
+   "finish": "gloss",
+   "rim": 1776672,
+   "caliper": 1776672
+  }
+ ],
+ "credit": "Model Information:\n* title:\t2020 Koenigsegg Jesko\n* source:\thttps://sketchfab.com/3d-models/2020-koenigsegg-jesko-c657f51fb0db43e38fea172dfa385287\n* author:\tDdiaz Design (https://sketchfab.com/ddiaz-design)\n\nModel License:\n* license type:\tCC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)\n* requirements:\tAuthor must be credited. Commercial use is allowed.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"2020 Koenigsegg Jesko\" (https://sketchfab.com/3d-models/2020-koenigsegg-jesko-c657f51fb0db43e38fea172dfa385287) by "
+}

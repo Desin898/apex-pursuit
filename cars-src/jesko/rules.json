@@ -1,0 +1,69 @@
+{
+ "front": "-y",
+ "drop": "^$",
+ "wheels": {
+  "tyre": "^tyre_",
+  "rim": "^rim_none$",
+  "brake": "^brake_"
+ },
+ "steer": "^$",
+ "cabin": "(Interior|INT_|_int|Seat|cab1|leather|Dash|Tela_Int|ALCANTRA)",
+ "under": "^$",
+ "slots": [
+  [
+   "mm_ext1",
+   "paint"
+  ],
+  [
+   "mm_tyre1",
+   "tyre"
+  ],
+  [
+   "mm_wheel1",
+   "rim"
+  ],
+  [
+   "mm_rotor1",
+   "disc"
+  ],
+  [
+   "(mm_windows1|Glass_Blask)",
+   "glass"
+  ],
+  [
+   "mm_lights1",
+   "head"
+  ],
+  [
+   "CARBON",
+   "carbon"
+  ],
+  [
+   "mm_badges1",
+   "emblem"
+  ],
+  [
+   "cabin:",
+   "int"
+  ],
+  [
+   ".*",
+   "black"
+  ]
+ ],
+ "decimate": [
+  [
+   ".*",
+   0.5
+  ]
+ ],
+ "lod1": {
+  "body": 0.14,
+  "cabin": 0.06,
+  "wheel": 0.14
+ },
+ "textures": {
+  "carbon": "CARBON_baseColor.png",
+  "emblem": "jeskoVehicle_Exterior_mm_badges1_baseColor.png"
+ }
+}

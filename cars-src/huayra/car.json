@@ -1,0 +1,76 @@
+{
+ "id": "huayra",
+ "name": "Huayra R",
+ "maker": "Pagani",
+ "year": 2021,
+ "sound": "x1",
+ "price": 3100000,
+ "set": {
+  "torque": 664.3,
+  "idleRpm": 900,
+  "redlineRpm": 9000,
+  "upshiftRpm": 8800,
+  "gearRatios": [
+   3.437,
+   2.706,
+   2.13,
+   1.677,
+   1.32,
+   1.039,
+   0.818
+  ],
+  "finalDrive": 3.8,
+  "mass": 1050,
+  "dragCoef": 0.492,
+  "downforce": 1.5,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    6480,
+    1.0
+   ],
+   [
+    8100,
+    0.96
+   ],
+   [
+    9000,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.12,
+  "yawInertia": 0.724
+ },
+ "editions": [
+  {
+   "id": "r",
+   "name": "R",
+   "tagline": "A track-only V12 that revs to 9000. 850 hp, 1050 kg.",
+   "number": 6,
+   "paint": 4,
+   "color": 989738,
+   "finish": "metallic",
+   "rim": 1776672,
+   "caliper": 13112348
+  }
+ ],
+ "credit": "Model Information:\n* title:\tPagani Huayra R\n* source:\thttps://sketchfab.com/3d-models/pagani-huayra-r-1dd0905daca245cb865a9e5affd61e4b\n* author:\tkevin (ケビン) (https://sketchfab.com/sohyalebret)\n\nModel License:\n* license type:\tCC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)\n* requirements:\tAuthor must be credited. Commercial use is allowed.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"Pagani Huayra R\" (https://sketchfab.com/3d-models/pagani-huayra-r-1dd0905daca245cb865a9e5affd61e4b) by kevin (ケビン) (https://sketc"
+}

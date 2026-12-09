@@ -11,6 +11,7 @@
 // in your place online.
 // ─────────────────────────────────────────────────────────────────────────────
 import { PAINTS, STABILITY, StabilityMode, VEHICLE } from '../config';
+import { applyUpgrades, type Upgrades } from '../game/Upgrades';
 
 export type VehicleParams = typeof VEHICLE;
 export type Finish = 'gloss' | 'matte' | 'metallic' | 'pearl';
@@ -45,6 +46,8 @@ export interface Edition {
   tune: Partial<Record<keyof VehicleParams, number>>;
   /** Speed Points needed to unlock (0 = available from the start) */
   unlock: number;
+  /** 9B: price in the Autoshow (credits; 0 = free) */
+  price?: number;
   /** imported cars: the factory colour (overrides the paint swatch's colour) */
   color?: number;
   /** 4.6: absolute values that replace the base car's (engine, gearbox, mass, aero), before `tune` */
@@ -128,6 +131,9 @@ export interface ImportedCarInfo {
   sound?: string;
   meta?: { cams?: CarModel['cams'] };
   editions: Partial<Edition>[];
+  /** 9B: Autoshow price (credits) and the model's credit line */
+  price?: number;
+  credit?: string;
 }
 
 /** Only known numeric or numeric-array keys, in sane ranges (packs are other people's files). */
@@ -171,7 +177,7 @@ export function registerImportedCar(info: ImportedCarInfo): void {
     EDITIONS.push({
       id: eid, model: id, name: String(e.name ?? info.name).slice(0, 24), tagline: String(e.tagline ?? '').slice(0, 80), number: e.number ?? 9,
       paint: Math.max(0, Math.min(PAINTS.length - 1, e.paint ?? 0)), finish: e.finish ?? 'gloss', rim: e.rim ?? 0x1b1c20, caliper: e.caliper ?? 0xc8141c,
-      underglow: e.underglow ?? 0, tune, unlock: 0, color: typeof e.color === 'number' ? e.color : undefined,
+      underglow: e.underglow ?? 0, tune, unlock: 0, price: typeof info.price === 'number' && info.price > 0 ? Math.min(2e7, info.price) : 0, color: typeof e.color === 'number' ? e.color : undefined,
       set: { ...baseSet, ...safeSet(e.set) },
     });
   });
@@ -212,8 +218,8 @@ export function saturate(color: number, k: number): number {
 }
 
 /** 8B: a performance index and class letter for a car (Forza-style D … X) */
-export function perfOf(editionId: string): { pi: number; cls: string } {
-  const st = statsOf(editionId);
+export function perfOf(editionId: string, ups?: Upgrades): { pi: number; cls: string } {
+  const st = statsOf(editionId, ups);
   const pi = Math.round(Math.max(100, Math.min(999, 260 + 820 * (0.36 * st.power + 0.3 * st.topSpeed + 0.34 * st.grip) - 60 * st.weight)));
   const cls = pi <= 500 ? 'D' : pi <= 600 ? 'C' : pi <= 700 ? 'B' : pi <= 800 ? 'A' : pi <= 900 ? 'S1' : pi <= 998 ? 'S2' : 'X';
   return { pi, cls };
@@ -221,7 +227,10 @@ export function perfOf(editionId: string): { pi: number; cls: string } {
 
 /** 8C: how rare an edition is, from what it takes to unlock */
 export function rarityOf(editionId: string): { name: string; tone: string } {
-  const u = editionById(editionId).unlock;
+  const e = editionById(editionId);
+  const pr = e.price ?? 0;
+  if (pr > 0) return pr >= 2e6 ? { name: 'Legendary', tone: '#ffb020' } : pr >= 7e5 ? { name: 'Epic', tone: '#a16bff' } : pr >= 2e5 ? { name: 'Rare', tone: '#3d8bff' } : { name: 'Common', tone: '#8fa5a8' };
+  const u = e.unlock;
   return u <= 0 ? { name: 'Common', tone: '#8fa5a8' } : u < 20000 ? { name: 'Rare', tone: '#3d8bff' } : u < 60000 ? { name: 'Epic', tone: '#a16bff' } : { name: 'Legendary', tone: '#ffb020' };
 }
 
@@ -260,7 +269,7 @@ export const EXPERT_AIDS: DriverAids = { stability: 'expert', tractionControl: f
  * Vehicle values for a car: base car → stability preset (absolute values) → edition tuning
  * (multipliers) → driver aids. With the default (Expert, aids off) this is the Stage 2 car.
  */
-export function tunedVehicle(editionId: string, aids: DriverAids = EXPERT_AIDS): VehicleParams {
+export function tunedVehicle(editionId: string, aids: DriverAids = EXPERT_AIDS, ups?: Upgrades): VehicleParams {
   const e = editionById(editionId);
   const v = { ...VEHICLE, ...STABILITY[aids.stability], ...(e.set ?? {}) } as Record<string, unknown>;
   v.tractionControl = aids.tractionControl ? 1 : 0;
@@ -268,12 +277,12 @@ export function tunedVehicle(editionId: string, aids: DriverAids = EXPERT_AIDS):
   for (const [k, m] of Object.entries(e.tune)) {
     if (typeof v[k] === 'number' && typeof m === 'number') v[k] = (v[k] as number) * m;
   }
-  return v as VehicleParams;
+  return applyUpgrades(v as VehicleParams, ups);
 }
 
 /** 0..1 stat bars for the car-select card, computed from the tuned values. */
-export function statsOf(editionId: string): { power: number; topSpeed: number; grip: number; nitro: number; weight: number } {
-  const t = tunedVehicle(editionId);
+export function statsOf(editionId: string, ups?: Upgrades): { power: number; topSpeed: number; grip: number; nitro: number; weight: number } {
+  const t = tunedVehicle(editionId, EXPERT_AIDS, ups);
   const b = VEHICLE;
   // 4.6: from peak engine power (torque curve × rpm), so cars with their own engines compare fairly
   const peak = (p: VehicleParams) => {

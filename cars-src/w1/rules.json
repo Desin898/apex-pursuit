@@ -1,0 +1,92 @@
+{
+ "front": "-y",
+ "drop": "amiss_mps",
+ "wheels": {
+  "tyre": "^tyre_",
+  "rim": "^rim_none$",
+  "brake": "^brake_"
+ },
+ "steer": "^$",
+ "cabin": "(Interior|INT_|_int|Seat|cab1|leather|Dash|Tela_Int|ALCANTRA)",
+ "under": "^$",
+ "slots": [
+  [
+   "(Paint_Material|PaintTNR)",
+   "paint"
+  ],
+  [
+   "Wheel1A_Tire",
+   "tyre"
+  ],
+  [
+   "Wheel1A",
+   "tex1"
+  ],
+  [
+   "(calliper|caliper|calipe_color|CalliperGloss)",
+   "caliper"
+  ],
+  [
+   "(Window|light_glass|GlassClear|win_int)",
+   "glass"
+  ],
+  [
+   "(red_glass|red_rear)",
+   "tail"
+  ],
+  [
+   "Light",
+   "head"
+  ],
+  [
+   "Carbon",
+   "carbon"
+  ],
+  [
+   "Coloured",
+   "tex2"
+  ],
+  [
+   "Badge",
+   "emblem"
+  ],
+  [
+   "cabin:Interior",
+   "tex3"
+  ],
+  [
+   "cabin:",
+   "int"
+  ],
+  [
+   "Grille",
+   "trim"
+  ],
+  [
+   "(Engine|CHROME)",
+   "metal"
+  ],
+  [
+   ".*",
+   "black"
+  ]
+ ],
+ "decimate": [
+  [
+   ".*",
+   0.5
+  ]
+ ],
+ "lod1": {
+  "body": 0.14,
+  "cabin": 0.06,
+  "wheel": 0.14
+ },
+ "textures": {
+  "tex1": "W1McLaren_W1_2025_Wheel1A_3D_3DWheel1A_Material1_baseColor.png",
+  "tex2": "W1McLaren_W1_2025Coloured_Material1_baseColor.png",
+  "tex3": "W1McLaren_W1_2025InteriorA_Material1_baseColor.png",
+  "emblem": "W1McLaren_W1_2025BadgeA_Material1_baseColor.png",
+  "carbon": "W1McLaren_W1_2025Carbon1M_Material1_baseColor.png"
+ }
+}

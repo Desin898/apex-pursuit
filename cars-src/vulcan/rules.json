@@ -1,0 +1,70 @@
+{
+ "front": "-y",
+ "drop": "^$",
+ "wheels": {
+  "tyre": "^tyre_",
+  "rim": "^rim_none$",
+  "brake": "^brake_"
+ },
+ "steer": "^$",
+ "cabin": "(Interior|INT_|_int|Seat|cab1|leather|Dash|Tela_Int|ALCANTRA)",
+ "under": "^$",
+ "slots": [
+  [
+   "^CAR_PAINT",
+   "paint"
+  ],
+  [
+   "WHEEL",
+   "rim"
+  ],
+  [
+   "DISK",
+   "disc"
+  ],
+  [
+   "CALIPER",
+   "caliper"
+  ],
+  [
+   "GLASS",
+   "glass"
+  ],
+  [
+   "TAILLIGHT",
+   "tail"
+  ],
+  [
+   "(HEADLIGHT|REFLECTOR|leds)",
+   "head"
+  ],
+  [
+   "CARBON",
+   "carbon"
+  ],
+  [
+   "MIRROR",
+   "mirror"
+  ],
+  [
+   "cabin:",
+   "int"
+  ],
+  [
+   ".*",
+   "black"
+  ]
+ ],
+ "decimate": [
+  [
+   ".*",
+   0.5
+  ]
+ ],
+ "lod1": {
+  "body": 0.14,
+  "cabin": 0.06,
+  "wheel": 0.14
+ },
+ "textures": {}
+}

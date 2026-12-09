@@ -1,0 +1,68 @@
+{
+ "front": "-y",
+ "drop": "^$",
+ "wheels": {
+  "tyre": "^tyre_",
+  "rim": "^rim_none$",
+  "brake": "^brake_"
+ },
+ "steer": "^$",
+ "cabin": "(Interior|INT_|_int|Seat|cab1|leather|Dash|Tela_Int|ALCANTRA)",
+ "under": "^$",
+ "slots": [
+  [
+   "AMAT_Car_Paint",
+   "paint"
+  ],
+  [
+   "Wheel1A",
+   "tex1"
+  ],
+  [
+   "AMAT_Tire",
+   "tyre"
+  ],
+  [
+   "AMAT_Hub",
+   "rim"
+  ],
+  [
+   "AMAT_Disk",
+   "disc"
+  ],
+  [
+   "(glass|Glass)",
+   "glass"
+  ],
+  [
+   "Light",
+   "head"
+  ],
+  [
+   "Carbon",
+   "carbon"
+  ],
+  [
+   "cabin:",
+   "int"
+  ],
+  [
+   ".*",
+   "black"
+  ]
+ ],
+ "decimate": [
+  [
+   ".*",
+   0.5
+  ]
+ ],
+ "lod1": {
+  "body": 0.14,
+  "cabin": 0.06,
+  "wheel": 0.14
+ },
+ "textures": {
+  "tex1": "aAstonMartin_ValkyrieSpider_2022_Wheel1A_3D_3DWheel1A_Material1_baseColor.png"
+ }
+}

@@ -13,6 +13,7 @@ import { Actions, DeviceKind, glyph } from '../input/InputManager';
 import { CALIPER_COLOURS, CAR_MODELS, EDITIONS, editionById, modelOf, FINISHES, Loadout, lookOf, perfOf, PRINTS, rarityOf, RIM_COLOURS, statsOf, STYLE_COLOURS, STYLES, UNDERGLOW_COLOURS } from '../vehicle/Cars';
 import { artUrl, assetUrl } from './art';
 import { Hub, HUB_ICONS, HubTab, Tile } from './Hub';
+import { buyCar, fitPart, lockText, owns, partById, partCost, PARTS, type PartId, type Upgrades } from '../game/Upgrades';
 import { MODE_BLURB, MODE_NAMES, ModeKind } from '../game/Modes';
 import { Nav } from './Nav';
 import { MusicMenu } from './MusicMenu';
@@ -94,6 +95,23 @@ const ICONS: Record<string, string> = {
 const CHEV = '<svg viewBox="0 0 24 24" width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M9 5l7 7-7 7"/></svg>';
 
 /** 8B: Forza's class colours (D … X) for the performance badge */
+const GX_ICONS: Record<string, string> = {
+  spray: '<path d="M9 8h6v12H9z"/><path d="M10 8V5h4v3M16 4h1M17 6h2M16 2h1"/>',
+  brake: '<circle cx="11" cy="12" r="7"/><circle cx="11" cy="12" r="2"/><path d="M16 6a8 8 0 013 6 8 8 0 01-3 6"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2"/><circle cx="15" cy="15" r="1.2"/><circle cx="15" cy="9" r="1.2"/><circle cx="9" cy="15" r="1.2"/>',
+  reset: '<path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7M4 4v4h4"/>',
+  turn: '<path d="M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 0c0 2-2.5 2-2.5 4M12 17h.01"/>',
+  piston: '<rect x="7" y="3" width="10" height="7" rx="1"/><path d="M7 6h10M12 10v5"/><circle cx="12" cy="18" r="3"/>',
+  turbo: '<circle cx="12" cy="12" r="8"/><path d="M12 12l5-3M12 12l-1 6M12 12l-5-3"/><circle cx="12" cy="12" r="1.5"/>',
+  intake: '<path d="M3 8h8a4 4 0 014 4v0a4 4 0 004 4h2M3 16h4"/><path d="M3 6v4M3 14v4"/>',
+  exhaust: '<path d="M3 14h11a3 3 0 003-3V8"/><ellipse cx="17" cy="6" rx="3" ry="2"/><path d="M5 18c1-1 2-1 3 0s2 1 3 0"/>',
+  gears: '<circle cx="9" cy="9" r="4"/><circle cx="16.5" cy="15.5" r="3.5"/><path d="M9 3v2M9 13v2M3 9h2M13 9h2M16.5 10.5v1.5M16.5 19v1.5M11.5 15.5H13M20 15.5h1.5"/>',
+  spring: '<path d="M8 3h8M8 21h8"/><path d="M8 5l8 2-8 2 8 2-8 2 8 2-8 2 8 2"/>',
+  feather: '<path d="M20 4C10 4 5 10 5 19l3-3"/><path d="M20 4c0 8-5 12-12 12M9 11h6"/>',
+  wing: '<path d="M3 9h18l-2 3H5z"/><path d="M7 12v6M17 12v6M5 18h4M15 18h4"/>',
+};
+
 const CLASS_COLOURS: Record<string, string> = { D: '#3fd0ff', C: '#ffd23a', B: '#ff8c2e', A: '#ff4a4a', S1: '#b05cff', S2: '#3d6cff', X: '#4cd964' };
 
 const TIPS = [
@@ -153,6 +171,18 @@ export class Screens {
       this.openGarage();
     });
     $('cars-choose').addEventListener('click', () => {
+      const e = EDITIONS[this.carIndex];
+      const st = this.h.settings;
+      if (!owns(st, e.id)) {
+        // 9B: the Autoshow: buy it if you can afford it
+        if ((e.price ?? 0) > 0 && e.unlock <= st.speedPoints && (st.credits ?? 0) >= (e.price ?? 0) && buyCar(st, e.id)) {
+          this.h.save();
+          this.h.sound('accept');
+          this.layoutCars();
+          this.refreshHome(true);
+        } else this.h.sound('back');
+        return;
+      }
       this.chooseEdition(true);
       this.show('home', true);
     });
@@ -179,6 +209,19 @@ export class Screens {
       this.h.sound('accept');
       this.h.home();
     });
+    const gar = this.navs.garage!;
+    gar.onPrev = () => {
+      this.gxTab = (this.gxTab + 2) % 3;
+      this.h.sound('move');
+      this.buildGarage();
+      gar.reset($('gx-navlist').querySelector('.gx-tile') as HTMLElement);
+    };
+    gar.onNext = () => {
+      this.gxTab = (this.gxTab + 1) % 3;
+      this.h.sound('move');
+      this.buildGarage();
+      gar.reset($('gx-navlist').querySelector('.gx-tile') as HTMLElement);
+    };
     const home = this.navs.home!;
     home.onPrev = () => this.hub.step(-1);
     home.onNext = () => this.hub.step(1);
@@ -342,7 +385,7 @@ export class Screens {
     $('hub-lb').textContent = glyph(k, 'shiftDown');
     $('hub-rb').textContent = glyph(k, 'shiftUp');
     $('cars-prompts').innerHTML = `<span><kbd>${glyph(k, 'shiftDown')}</kbd><kbd>${glyph(k, 'shiftUp')}</kbd>Change car</span>${sel}${back}`;
-    $('garage-prompts').innerHTML = `<span><kbd>${move}</kbd>Move</span>${sel}${back}`;
+    $('garage-prompts').innerHTML = `<span><kbd>${glyph(k, 'shiftDown')}</kbd><kbd>${glyph(k, 'shiftUp')}</kbd>Tabs</span><span><kbd>${move}</kbd>Move</span>${sel}${back}`;
     $('event-prompts').innerHTML = `<span><kbd>${move}</kbd>Move</span>${sel}${back}`;
     $('results-prompts').innerHTML = `<span><kbd>${move}</kbd>Move</span>${sel}`;
   }
@@ -643,7 +686,7 @@ export class Screens {
       return h.cardImages()[i] || artUrl('hero-16x9');
     };
     const nextUnlock = () => EDITIONS.filter((e) => e.unlock > s.speedPoints).sort((a, b) => a.unlock - b.unlock)[0];
-    const owned = () => EDITIONS.filter((e) => e.unlock <= s.speedPoints).length;
+    const owned = () => EDITIONS.filter((e) => owns(s, e.id)).length;
     const tabs: HubTab[] = [
       {
         id: 'home',
@@ -710,23 +753,24 @@ export class Screens {
             { id: 'c-change', title: 'Change car', sub: `${fullName(cur)} · ${editionById(cur).name}`, at: [1, 1, 2, 2], tone: 'amber', icon: 'car', art: carArt(cur), act: () => this.show('cars') },
             { id: 'c-paint', title: 'Paint & livery', sub: 'Colour, stripes, prints, reflections', at: [3, 1, 2, 1], tone: 'rose', icon: 'paint', act: () => this.openGarage('exterior') },
             { id: 'c-wheels', title: 'Wheels & brakes', at: [5, 1, 1, 1], tone: 'ink', icon: 'wheel', act: () => this.openGarage('wheels') },
-            { id: 'c-perf', title: 'Performance', value: `${perfOf(cur).cls} ${perfOf(cur).pi}`, at: [6, 1, 1, 1], tone: 'violet', icon: 'gauge', act: () => this.openGarage('performance') },
+            { id: 'c-perf', title: 'Performance', value: `${perfOf(cur, s.upgrades?.[modelOf(cur).id]).cls} ${perfOf(cur, s.upgrades?.[modelOf(cur).id]).pi}`, at: [6, 1, 1, 1], tone: 'violet', icon: 'gauge', act: () => this.openGarage('performance') },
             { id: 'c-lights', title: 'Underglow', at: [3, 2, 1, 1], tone: 'sky', icon: 'bolt', act: () => this.openGarage('lights') },
-            { id: 'c-line', title: 'Driving line', sub: 'Assists and settings', at: [4, 2, 1, 1], tone: 'teal', icon: 'speed', act: () => h.openSettings() },
-            { id: 'c-barn', title: 'Barn finds', sub: 'Hidden cars to find', at: [5, 2, 2, 1], tone: 'ink', icon: 'barn', locked: 'Later phase' },
+            { id: 'c-ups', title: 'Upgrades', sub: 'Engine, turbo, tyres, brakes, weight, aero', at: [4, 2, 1, 1], tone: 'lime', icon: 'bolt', act: () => this.openGarage('up-engine') },
+            { id: 'c-shop', title: 'Autoshow', sub: `${Math.floor(s.credits ?? 0).toLocaleString('en-US')} CR to spend`, at: [5, 2, 2, 1], tone: 'amber', icon: 'car', act: () => this.show('cars') },
           ];
           EDITIONS.slice(0, 6).forEach((e, i) => {
-            const locked = e.unlock > s.speedPoints;
+            const lk = lockText(s, e.id);
+            const locked = !!lk;
             t.push({
               id: `c-ed-${e.id}`,
               title: modelOf(e.id).name.endsWith(e.name) ? modelOf(e.id).name : `${modelOf(e.id).name} ${e.name}`,
-              sub: locked ? `${e.unlock.toLocaleString('en-US')} SP` : e.tagline,
+              sub: lk ?? e.tagline,
               at: [1 + i, 3, 1, 1],
               tone: e.id === cur ? 'teal' : 'ink',
               icon: 'car',
               art: carArt(e.id),
               badge: e.id === cur ? 'In use' : undefined,
-              locked: locked ? `${e.unlock.toLocaleString('en-US')} SP` : undefined,
+              locked: lk ?? undefined,
               act: () => {
                 this.pickEdition(e.id);
                 this.hub.render(`c-ed-${e.id}`);
@@ -811,18 +855,18 @@ export class Screens {
   private refreshHome(force: boolean): void {
     const s = this.h.settings;
     const net = this.h.onlineInfo();
-    const key = [s.name, s.speedPoints, s.bestLap, net.status, net.players, s.loadout.edition, s.loadout.paint, s.loadout.customColor].join('|');
+    const key = [s.name, s.speedPoints, s.credits, JSON.stringify(s.upgrades?.[modelOf(s.loadout.edition).id] ?? {}), s.bestLap, net.status, net.players, s.loadout.edition, s.loadout.paint, s.loadout.customColor].join('|');
     if (!force && key === this.profileCache) return;
     const first = this.profileCache === '';
     this.profileCache = key;
     if (!$('home-name').querySelector('input')) $('home-name').textContent = s.name;
     $('hub-av').textContent = (s.name.trim()[0] ?? 'D').toUpperCase();
-    $('home-sp').textContent = Math.floor(s.speedPoints).toLocaleString('en-US');
+    $('home-sp').textContent = Math.floor(s.credits ?? 0).toLocaleString('en-US');
     $('home-best').textContent = formatLap(s.bestLap);
     const live = net.status === 'online';
     $('home-net').innerHTML = `<i class="dot${live ? ' live' : ''}"></i>${live ? `${net.players} online${net.host ? ' · host' : ''}` : net.status === 'connecting' ? 'Connecting' : 'Offline'}`;
     const e = editionById(s.loadout.edition);
-    const p = perfOf(e.id);
+    const p = perfOf(e.id, s.upgrades?.[modelOf(e.id).id]);
     const pi = $('hub-pi');
     pi.style.setProperty('--pi', CLASS_COLOURS[p.cls] ?? '#ffb020');
     pi.innerHTML = `<b>${p.cls}</b><span>${p.pi}</span>`;
@@ -834,7 +878,7 @@ export class Screens {
   /** 8B: pick an edition from a tile (if it's unlocked) */
   private pickEdition(id: string): void {
     const e = editionById(id);
-    if (e.unlock > this.h.settings.speedPoints) return;
+    if (!owns(this.h.settings, id)) return;
     const l = this.h.settings.loadout;
     if (l.edition === id) return;
     Object.assign(l, { edition: id, paint: null, customColor: null, finish: null, rim: null, caliper: null, underglow: null, sat: null, refl: null, style: null, styleColor: null, print: null });
@@ -894,6 +938,13 @@ export class Screens {
       if (imgs[i]) el.style.backgroundImage = `url("${imgs[i]}")`;
     });
     this.layoutCars();
+    // once the page is on screen the cards have their real places: centre again, without sliding
+    requestAnimationFrame(() => {
+      const t = this.track();
+      t.style.transition = 'none';
+      this.layoutCars();
+      requestAnimationFrame(() => (t.style.transition = ''));
+    });
   }
 
   private slide(dir: number): void {
@@ -921,20 +972,30 @@ export class Screens {
       }
       const e = EDITIONS[i];
       const badge = c.querySelector('[data-badge]') as HTMLElement;
-      const locked = e.unlock > this.h.settings.speedPoints;
-      badge.className = 'badge' + (e.id === chosen ? ' live' : locked ? ' locked' : '');
-      badge.textContent = e.id === chosen ? 'In use' : locked ? `${e.unlock.toLocaleString('en-US')} SP to unlock` : 'Owned';
+      const lock = lockText(this.h.settings, e.id);
+      badge.className = 'badge' + (e.id === chosen ? ' live' : lock ? ' locked' : '');
+      badge.textContent = e.id === chosen ? 'In use' : lock ? (lock.endsWith('CR') ? lock : `${lock} to unlock`) : 'Owned';
     });
     // centre the current card
     const card = cards[this.carIndex];
     if (card) {
+      // 9B: from where the card is now (the track may be wider than the screen many times over)
       const wrap = track.parentElement!.getBoundingClientRect();
-      const offset = card.offsetLeft + card.offsetWidth / 2 - wrap.width / 2;
-      track.style.transform = `translateX(${-offset}px)`;
+      const r = card.getBoundingClientRect();
+      const cur = parseFloat((track.style.transform.match(/-?[\d.]+/) ?? ['0'])[0]) || 0;
+      const shown = new DOMMatrixReadOnly(getComputedStyle(track).transform === 'none' ? undefined : getComputedStyle(track).transform).m41;
+      const x = cur - (r.left + r.width / 2 - (wrap.left + wrap.width / 2)) - (cur - shown);
+      track.style.transform = `translateX(${x}px)`;
     }
     $('cars-dots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === this.carIndex));
     const e = EDITIONS[this.carIndex];
-    $('cars-sub').textContent = `${fullName(e.id)} · ${e.name} edition`;
+    $('cars-sub').textContent = `${fullName(e.id)} · ${e.name} edition · ${perfOf(e.id).cls} ${perfOf(e.id).pi}`;
+    // 9B: the main button buys the car when it is for sale
+    const lock = lockText(this.h.settings, e.id);
+    const btn = $('cars-choose');
+    const cr = this.h.settings.credits ?? 0;
+    btn.textContent = !lock ? 'Drive this car' : lock.endsWith('CR') ? (cr >= (e.price ?? 0) ? `Buy · ${lock}` : `${lock} · you have ${Math.floor(cr).toLocaleString('en-US')}`) : `Locked · ${lock}`;
+    btn.classList.toggle('primary', !lock || (lock.endsWith('CR') && cr >= (e.price ?? 0)));
     const nav = this.navs.cars;
     if (nav && nav.focused && nav.focused.classList.contains('card') && nav.focused !== card) nav.focus(card, false);
   }
@@ -942,7 +1003,7 @@ export class Screens {
   /** Make the carousel's current edition the player's car. */
   private chooseEdition(announce: boolean): void {
     const e = EDITIONS[this.carIndex];
-    if (e.unlock > this.h.settings.speedPoints) return;
+    if (!owns(this.h.settings, e.id)) return;
     const l = this.h.settings.loadout;
     if (l.edition !== e.id) {
       // a different edition comes in its own livery
@@ -960,12 +1021,82 @@ export class Screens {
   }
 
   // ── garage (8C): sections on the left, the car in the middle, tuning on the right ──
-  private gxSection = 'exterior';
+  private gxSection = 'paint';
+  private gxTab = -1;
+
+  /** 9B: an upgrade's page: its levels with what each costs and does to the car's class */
+  private partSection(groups: HTMLElement, sec: (t: string, v?: string) => HTMLElement, id: PartId, edition: string, metrics: (p: HTMLElement, after?: Upgrades) => void): void {
+    const st = this.h.settings;
+    const model = modelOf(edition).id;
+    const ups = st.upgrades?.[model] ?? {};
+    const part = partById(id);
+    const now = ups[id] ?? 0;
+    const price = editionById(edition).price || 120000;
+    const pi0 = perfOf(edition, ups);
+    const head = sec(part.group, part.name);
+    head.insertAdjacentHTML('beforeend', `<div class="gx-text">${esc(part.blurb)}</div>`);
+    const preview = this.gxPreview && this.gxPreview[0] === id ? this.gxPreview[1] : now;
+    const after: Upgrades = { ...ups, [id]: preview };
+    const pi1 = perfOf(edition, after);
+    const m = sec('Performance', `${pi0.cls} ${pi0.pi}${pi1.pi !== pi0.pi ? ` → ${pi1.cls} ${pi1.pi}` : ''}`);
+    metrics(m, preview !== now ? after : undefined);
+    const lv = sec('Levels', `${Math.floor(st.credits ?? 0).toLocaleString('en-US')} CR`);
+    const list = document.createElement('div');
+    list.className = 'gx-levels';
+    part.levels.forEach((L, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.nav = '';
+      b.dataset.key = `lv-${id}-${i}`;
+      let cost = 0;
+      if (i > now) for (let k = now + 1; k <= i; k++) cost += partCost(part, k, price);
+      else for (let k = i + 1; k <= now; k++) cost -= Math.round(partCost(part, k, price) / 2);
+      const p = perfOf(edition, { ...ups, [id]: i });
+      const afford = cost <= (st.credits ?? 0);
+      b.className = `gx-level${i === now ? ' on' : ''}${!afford ? ' dear' : ''}`;
+      b.innerHTML = `<span class="pips">${part.levels.map((_, k) => `<i class="${k <= i && k > 0 ? 'f' : ''}"></i>`).join('').slice(0)}</span><b>${esc(L.name)}</b><small>${i === now ? 'Fitted' : cost > 0 ? `${cost.toLocaleString('en-US')} CR` : cost < 0 ? `+${(-cost).toLocaleString('en-US')} CR back` : 'Free'}</small><em>${p.cls} ${p.pi}</em>`;
+      b.addEventListener('focus', () => {
+        if (this.gxPreview?.[0] === id && this.gxPreview[1] === i) return;
+        this.gxPreview = [id, i];
+        const keep = b.dataset.key;
+        this.buildGarage();
+        const again = $('garage-groups').querySelector<HTMLElement>(`[data-key="${keep}"]`);
+        if (again) this.navs.garage?.reset(again);
+      });
+      b.addEventListener('click', () => {
+        if (i === now) return;
+        if (fitPart(st, model, id, i, price)) {
+          this.h.save();
+          this.h.sound('accept');
+          this.gxPreview = null;
+          this.buildGarage();
+          this.refreshHome(true);
+        } else this.h.sound('back');
+      });
+      list.appendChild(b);
+    });
+    lv.appendChild(list);
+  }
+  private gxPreview: [PartId, number] | null = null;
+
+  /** 9B: back to stock parts (half the money back) */
+  private stockParts(): void {
+    const st = this.h.settings;
+    const ed = st.loadout.edition;
+    const model = modelOf(ed).id;
+    const price = editionById(ed).price || 120000;
+    for (const p of PARTS) fitPart(st, model, p.id, 0, price);
+    this.h.save();
+    this.h.sound('accept');
+    this.buildGarage();
+  }
   private gxWired = false;
   /** open the garage on a section (exterior, wheels, lights, performance, stats, driver, help) */
   private gxFrom: PageId = 'cars';
-  openGarage(section = 'exterior'): void {
-    this.gxSection = section;
+  openGarage(section = 'paint'): void {
+    this.gxSection = section === 'exterior' ? 'paint' : section;
+    this.gxTab = -1;
+    this.gxPreview = null;
     this.gxFrom = this.current === 'home' ? 'home' : 'cars';
     this.show('garage');
   }
@@ -978,7 +1109,7 @@ export class Screens {
     q.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') {
-        const first = $('gx-navlist').querySelector<HTMLElement>('.gx-item:not([hidden])');
+        const first = $('gx-navlist').querySelector<HTMLElement>('.gx-tile:not([hidden])');
         first?.click();
         q.blur();
       } else if (e.key === 'Escape') q.blur();
@@ -1006,7 +1137,7 @@ export class Screens {
 
   private filterGarageNav(text: string): void {
     const t = text.trim().toLowerCase();
-    $('gx-navlist').querySelectorAll<HTMLElement>('.gx-item').forEach((el) => {
+    $('gx-navlist').querySelectorAll<HTMLElement>('.gx-item, .gx-tile').forEach((el) => {
       el.hidden = !!t && !(el.dataset.words ?? '').includes(t);
     });
   }
@@ -1040,79 +1171,98 @@ export class Screens {
     const look = lookOf(l);
     const rar = rarityOf(e.id);
     $('garage-edition').textContent = fullName(e.id);
-    $('gx-ed').textContent = `${e.name} edition · Nr. ${e.number} · ${perfOf(e.id).cls} ${perfOf(e.id).pi}`;
+    $('gx-ed').textContent = `${e.name} edition · Nr. ${e.number} · ${perfOf(e.id, s.upgrades?.[modelOf(e.id).id]).cls} ${perfOf(e.id, s.upgrades?.[modelOf(e.id).id]).pi}`;
     const rb = $('gx-rarity');
     rb.textContent = rar.name;
     rb.style.setProperty('--rar', rar.tone);
-    $('gx-sp').textContent = Math.floor(s.speedPoints).toLocaleString('en-US');
-    $('gx-owned').textContent = `${EDITIONS.filter((x) => x.unlock <= s.speedPoints).length}/${EDITIONS.length}`;
+    $('gx-sp').textContent = Math.floor(s.credits ?? 0).toLocaleString('en-US');
+    $('gx-owned').textContent = `${EDITIONS.filter((x) => owns(s, x.id)).length}/${EDITIONS.length}`;
 
-    // left: the sections, and the rail on the right (the same sections as icons)
+    // left (9B): a Forza-style grid of icon tiles in tabs (Customize · Upgrades · More); the tile's
+    // options open in the panel beside it
     type Sec = [id: string, label: string, icon: string, words: string, act?: () => void];
-    const secs: Sec[] = [
-      ['exterior', 'Exterior', 'paint', 'exterior paint colour livery style stripe print saturation reflection material metallic matte pearl gloss'],
-      ['wheels', 'Wheels & brakes', 'wheel', 'wheels rims brakes calipers'],
-      ['lights', 'Lights', 'bolt', 'lights underglow neon'],
-      ['performance', 'Performance', 'gauge', 'performance stats class pi acceleration speed handling'],
-      ['shop', 'Change car', 'car', 'shop buy change car editions', () => this.show('cars')],
-      ['driver', 'Driver', 'user', 'driver character name profile'],
-      ['stats', 'Game stats', 'chart', 'game stats records best lap speed points'],
-      ['help', 'Help', 'star', 'help faq how controls'],
-      ['settings', 'Settings', 'gear', 'settings options controls graphics', () => this.h.openSettings()],
+    const ups = s.upgrades?.[modelOf(e.id).id] ?? {};
+    const TABS: [string, Sec[]][] = [
+      ['Customize', [
+        ['paint', 'Paint body', 'spray', 'paint colour saturation reflection material metallic matte pearl gloss'],
+        ['livery', 'Livery', 'paint', 'livery style stripe two-tone fade'],
+        ['prints', 'Prints', 'star', 'print number speed lines checker decal'],
+        ['wheels', 'Rims', 'wheel', 'wheels rims'],
+        ['calipers', 'Brake calipers', 'brake', 'brakes calipers'],
+        ['lights', 'Underglow', 'bolt', 'lights underglow neon'],
+        ['random', 'Random look', 'dice', 'random', () => this.randomLook()],
+        ['reset', 'Factory look', 'reset', 'default reset factory', () => $('garage-reset').click()],
+        ['photo', 'Turntable', 'turn', 'turntable spin rotate', () => (this.h.garageSpin?.(!(this.h.garageSpin?.() ?? true)), this.buildGarage())],
+      ]],
+      ['Upgrades', [
+        ...PARTS.map((p): Sec => [`up-${p.id}`, p.name, p.icon, `upgrade ${p.group.toLowerCase()} ${p.name.toLowerCase()} ${p.blurb.toLowerCase()}`]),
+        ['performance', 'Performance', 'gauge', 'performance stats class pi'],
+        ['upreset', 'Stock parts', 'reset', 'stock reset upgrades', () => this.stockParts()],
+      ]],
+      ['More', [
+        ['shop', 'Autoshow', 'car', 'shop buy change car autoshow', () => this.show('cars')],
+        ['driver', 'Driver', 'user', 'driver character name profile'],
+        ['stats', 'Game stats', 'chart', 'game stats records best lap speed points credits'],
+        ['help', 'Help', 'help', 'help faq how controls'],
+        ['settings', 'Settings', 'gear', 'settings options controls graphics', () => this.h.openSettings()],
+      ]],
     ];
-    const ico = (k: string) => `<svg viewBox="0 0 24 24">${HUB_ICONS[k] ?? ''}</svg>`;
+    if (!TABS.some(([, l]) => l.some((x) => x[0] === this.gxSection))) this.gxSection = 'paint';
+    const tabOf = TABS.findIndex(([, l]) => l.some((x) => x[0] === this.gxSection));
+    if (this.gxTab < 0 || this.gxTab >= TABS.length) this.gxTab = tabOf;
+    const ico = (k: string) => `<svg viewBox="0 0 24 24">${HUB_ICONS[k] ?? GX_ICONS[k] ?? ''}</svg>`;
     const list = $('gx-navlist');
     list.innerHTML = '';
-    const rail = $('gx-rail');
-    rail.innerHTML = '';
-    for (const [id, label, icon, words, act] of secs) {
+    const tabs = document.createElement('div');
+    tabs.className = 'gx-tabs';
+    TABS.forEach(([name], i) => {
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'gx-tab' + (i === this.gxTab ? ' on' : '');
+      t.textContent = name;
+      t.addEventListener('click', () => {
+        this.gxTab = i;
+        this.h.sound('move');
+        this.buildGarage();
+      });
+      tabs.appendChild(t);
+    });
+    list.appendChild(tabs);
+    const head = document.createElement('div');
+    head.className = 'gx-head';
+    head.id = 'gx-head';
+    list.appendChild(head);
+    const gridEl = document.createElement('div');
+    gridEl.className = 'gx-tiles';
+    list.appendChild(gridEl);
+    const all = TABS.flatMap(([, l]) => l);
+    for (const [id, label, icon, words, act] of TABS[this.gxTab][1]) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'gx-item' + (id === this.gxSection ? ' on' : '');
+      b.className = 'gx-tile' + (id === this.gxSection ? ' on' : '');
       b.dataset.nav = '';
       b.dataset.key = `sec-${id}`;
       b.dataset.words = `${label.toLowerCase()} ${words}`;
-      b.innerHTML = `${ico(icon)}<span>${label}</span>${act ? '<svg class="ext" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>' : ''}`;
+      b.dataset.label = label;
+      const lvl = id.startsWith('up-') ? ups[id.slice(3) as PartId] ?? 0 : -1;
+      const part = id.startsWith('up-') ? partById(id.slice(3) as PartId) : null;
+      b.innerHTML = ico(icon) + (part ? `<i class="lv">${lvl ? part.levels[lvl].name : 'Stock'}</i>` : '') + (act ? '' : '');
       b.addEventListener('click', () => {
         if (act) return act();
         this.gxSection = id;
         this.h.sound('move');
         this.buildGarage();
       });
-      list.appendChild(b);
-      if (!act && id !== 'driver' && id !== 'help') {
-        const r = document.createElement('button');
-        r.type = 'button';
-        r.className = id === this.gxSection ? 'on' : '';
-        r.dataset.nav = '';
-        r.dataset.key = `rail-${id}`;
-        r.title = label;
-        r.setAttribute('aria-label', label);
-        r.innerHTML = ico(icon);
-        r.addEventListener('click', () => {
-          this.gxSection = id;
-          this.h.sound('move');
-          this.buildGarage();
-        });
-        rail.appendChild(r);
-      }
+      const show = () => (head.textContent = label);
+      b.addEventListener('focus', show);
+      b.addEventListener('mouseenter', show);
+      b.addEventListener('pointerleave', () => (head.textContent = all.find((x) => x[0] === this.gxSection)?.[1] ?? label));
+      gridEl.appendChild(b);
     }
-    // a rail button to stop / start the turntable
-    const spin = document.createElement('button');
-    spin.type = 'button';
-    spin.dataset.nav = '';
-    spin.dataset.key = 'rail-spin';
-    const spinning = this.h.garageSpin?.() ?? true;
-    spin.className = spinning ? 'on' : '';
-    spin.title = spinning ? 'Stop the turntable' : 'Turn the car';
-    spin.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"/></svg>';
-    spin.addEventListener('click', () => {
-      this.h.garageSpin?.(!spinning);
-      this.buildGarage();
-    });
-    rail.appendChild(spin);
+    head.textContent = all.find((x) => x[0] === this.gxSection)?.[1] ?? 'Garage';
+    $('gx-rail').innerHTML = '';
     this.filterGarageNav(($('gx-search') as HTMLInputElement).value);
-    $('gx-section').textContent = secs.find((x) => x[0] === this.gxSection)?.[1] ?? 'Garage';
+    $('gx-section').textContent = all.find((x) => x[0] === this.gxSection)?.[1] ?? 'Garage';
 
     const groups = $('garage-groups');
     const focusedKey = this.navs.garage?.focused?.dataset.key ?? null;
@@ -1206,8 +1356,9 @@ export class Screens {
       b.addEventListener('adjust', (ev) => go((ev as CustomEvent<number>).detail));
       parent.appendChild(b);
     };
-    const metrics = (parent: HTMLElement) => {
-      const st = statsOf(e.id);
+    const metrics = (parent: HTMLElement, after?: Upgrades) => {
+      const st = statsOf(e.id, ups);
+      const st2 = after ? statsOf(e.id, after) : null;
       const rows: [string, number][] = [
         ['Acceleration', st.power],
         ['Speed', st.topSpeed],
@@ -1217,12 +1368,20 @@ export class Screens {
       ];
       parent.insertAdjacentHTML(
         'beforeend',
-        rows.map(([n, v]) => `<div class="gx-metric"><span>${n}</span><span class="b"><i style="width:${Math.round(Math.min(1, v) * 100)}%"></i></span><b>${(Math.min(1, v) * 10).toFixed(1)}</b></div>`).join(''),
+        rows
+          .map(([n, v], k) => {
+            const v2 = st2 ? [st2.power, st2.topSpeed, st2.grip, 0.35 + st2.weight * 0.6, st2.nitro][k] : v;
+            const up = Math.min(1, v2) - Math.min(1, v);
+            return `<div class="gx-metric"><span>${n}</span><span class="b"><i style="width:${Math.round(Math.min(1, v) * 100)}%"></i>${up > 0.002 ? `<em class="gain" style="left:${Math.round(Math.min(1, v) * 100)}%;width:${Math.round(up * 100)}%"></em>` : up < -0.002 ? `<em class="loss" style="left:${Math.round(Math.min(1, v2) * 100)}%;width:${Math.round(-up * 100)}%"></em>` : ''}</span><b>${(Math.min(1, v2) * 10).toFixed(1)}</b></div>`;
+          })
+          .join(''),
       );
     };
 
-    if (this.gxSection === 'exterior') {
-      metrics(sec('Main metrics', `${perfOf(e.id).cls} ${perfOf(e.id).pi}`));
+    const S = this.gxSection;
+    if (S.startsWith('up-')) {
+      this.partSection(groups, sec, S.slice(3) as PartId, e.id, metrics);
+    } else if (S === 'paint') {
       // paint
       const factory = l.customColor === null && l.paint === null && e.color !== undefined;
       const paintName = l.customColor !== null ? 'Custom' : factory ? 'Factory colour' : PAINTS[look.paintIndex].name;
@@ -1253,12 +1412,14 @@ export class Screens {
       slider(sec('Color saturation'), 'sat', l.sat ?? 1, 1.6, (v) => (l.sat = v));
       slider(sec('Reflections'), 'refl', l.refl ?? 1, 2, (v) => (l.refl = v));
       select(sec('Body material'), 'finish', FINISHES.map((f) => f.name), Math.max(0, FINISHES.findIndex((f) => f.id === look.finish)), (i) => (l.finish = FINISHES[i].id));
+    } else if (S === 'livery') {
       const sg = sec('Style');
       select(sg, 'style', STYLES, l.style ?? 0, (i) => (l.style = i));
       if ((l.style ?? 0) > 0 || (l.print ?? 0) > 0) {
         const sc = grid(sg);
         STYLE_COLOURS.forEach((c, i) => swatch(sc, `stc-${i}`, c, (l.styleColor ?? STYLE_COLOURS[0]) === c, 'Style colour', () => (l.styleColor = c)));
       }
+    } else if (S === 'prints') {
       const pr = sec('Print', PRINTS[l.print ?? 0]);
       const chips = document.createElement('div');
       chips.className = 'gx-chips';
@@ -1276,19 +1437,20 @@ export class Screens {
         chips.appendChild(b);
       });
       pr.appendChild(chips);
-    } else if (this.gxSection === 'wheels') {
+    } else if (S === 'wheels') {
       const rims = grid(sec('Rims', l.rim === null ? 'Factory' : ''));
       if (e.rim !== undefined && !RIM_COLOURS.includes(e.rim)) swatch(rims, 'rim-factory', e.rim, l.rim === null, 'Factory rims', () => (l.rim = null));
       RIM_COLOURS.forEach((c, i) => swatch(rims, `rim-${i}`, c, look.rim === c && !(l.rim === null && e.rim !== undefined && !RIM_COLOURS.includes(e.rim)), 'Rim colour', () => (l.rim = c)));
+    } else if (S === 'calipers') {
       const cal = grid(sec('Brake calipers', l.caliper === null ? 'Factory' : ''));
       if (e.caliper !== undefined && !CALIPER_COLOURS.includes(e.caliper)) swatch(cal, 'cal-factory', e.caliper, l.caliper === null, 'Factory calipers', () => (l.caliper = null));
       CALIPER_COLOURS.forEach((c, i) => swatch(cal, `cal-${i}`, c, look.caliper === c && !(l.caliper === null && e.caliper !== undefined && !CALIPER_COLOURS.includes(e.caliper)), 'Caliper colour', () => (l.caliper = c)));
-    } else if (this.gxSection === 'lights') {
+    } else if (S === 'lights') {
       const glow = grid(sec('Underglow', look.underglow ? '' : 'Off'));
       UNDERGLOW_COLOURS.forEach((c, i) => swatch(glow, `glow-${i}`, c === 0 ? null : c, look.underglow === c, c === 0 ? 'Underglow off' : 'Underglow colour', () => (l.underglow = c), c === 0 ? 'off' : ''));
       sec('Tip').insertAdjacentHTML('beforeend', '<div class="gx-text">Underglow shows best at night and in the rain, when it lights the wet road under the car.</div>');
-    } else if (this.gxSection === 'performance') {
-      const p = perfOf(e.id);
+    } else if (S === 'performance') {
+      const p = perfOf(e.id, ups);
       metrics(sec('Main metrics', `${p.cls} ${p.pi}`));
       const st = statsOf(e.id);
       sec('Edition').insertAdjacentHTML(
@@ -1299,13 +1461,13 @@ export class Screens {
       const chips = document.createElement('div');
       chips.className = 'gx-chips';
       EDITIONS.forEach((x) => {
-        const locked = x.unlock > s.speedPoints;
+        const locked = !owns(s, x.id);
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `chip${x.id === e.id ? ' on' : ''}`;
         b.dataset.nav = '';
         b.dataset.key = `ed-${x.id}`;
-        b.innerHTML = `${esc(modelOf(x.id).name)} ${esc(x.name)}${locked ? `<span class="soon">${x.unlock.toLocaleString('en-US')} SP</span>` : ''}`;
+        b.innerHTML = `${esc(modelOf(x.id).name)} ${esc(x.name)}${locked ? `<span class="soon">${lockText(s, x.id)}</span>` : ''}`;
         if (locked) b.setAttribute('aria-disabled', 'true');
         b.addEventListener('click', () => {
           if (locked) return;
@@ -1316,7 +1478,7 @@ export class Screens {
         chips.appendChild(b);
       });
       chg.appendChild(chips);
-    } else if (this.gxSection === 'driver') {
+    } else if (S === 'driver') {
       const g = sec('Driver name');
       const inp = document.createElement('input');
       inp.type = 'text';
@@ -1337,13 +1499,13 @@ export class Screens {
       });
       g.appendChild(inp);
       sec('').insertAdjacentHTML('beforeend', '<div class="gx-text">Your name shows on the leaderboards, over your car online and on the race results.</div>');
-    } else if (this.gxSection === 'stats') {
+    } else if (S === 'stats') {
       const net = this.h.onlineInfo();
       sec('Records').insertAdjacentHTML(
         'beforeend',
-        `<div class="gx-kv"><span>Speed points</span><b>${Math.floor(s.speedPoints).toLocaleString('en-US')}</b><span>Best lap</span><b>${formatLap(s.bestLap)}</b><span>Cars owned</span><b>${EDITIONS.filter((x) => x.unlock <= s.speedPoints).length} / ${EDITIONS.length}</b><span>Venue</span><b>${esc(VENUES.find((v) => v.id === this.h.venueId())?.name ?? '')}</b><span>Online</span><b>${net.status === 'online' ? `${net.players} in the room` : 'Offline'}</b></div>`,
+        `<div class="gx-kv"><span>Speed points</span><b>${Math.floor(s.speedPoints).toLocaleString('en-US')}</b><span>Best lap</span><b>${formatLap(s.bestLap)}</b><span>Credits</span><b>${Math.floor(s.credits ?? 0).toLocaleString('en-US')} CR</b><span>Cars owned</span><b>${EDITIONS.filter((x) => owns(s, x.id)).length} / ${EDITIONS.length}</b><span>Venue</span><b>${esc(VENUES.find((v) => v.id === this.h.venueId())?.name ?? '')}</b><span>Online</span><b>${net.status === 'online' ? `${net.players} in the room` : 'Offline'}</b></div>`,
       );
-    } else if (this.gxSection === 'help') {
+    } else if (S === 'help') {
       sec('Garage help').insertAdjacentHTML(
         'beforeend',
         `<div class="gx-text"><b>Turn the car</b>: drag across it, or stop the turntable on the right.<br><b>Sliders and pickers</b>: ← → change them with the keyboard or the D-pad.<br><b>Style</b> paints stripes or a two-tone over your colour; pick its colour under the style.<br><b>Print</b> adds your race number, speed lines or a chequered band on the sides.<br><b>Random</b> rolls a whole new look; <b>Default</b> puts the edition's own back.</div>`,

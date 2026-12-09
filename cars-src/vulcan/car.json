@@ -1,0 +1,76 @@
+{
+ "id": "vulcan",
+ "name": "Vulcan",
+ "maker": "Aston Martin",
+ "year": 2016,
+ "sound": "x1",
+ "price": 2300000,
+ "set": {
+  "torque": 744.2,
+  "idleRpm": 900,
+  "redlineRpm": 7750,
+  "upshiftRpm": 7550,
+  "gearRatios": [
+   2.877,
+   2.265,
+   1.783,
+   1.404,
+   1.105,
+   0.87,
+   0.685
+  ],
+  "finalDrive": 3.8,
+  "mass": 1350,
+  "dragCoef": 0.436,
+  "downforce": 1.5,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    5580,
+    1.0
+   ],
+   [
+    6975,
+    0.96
+   ],
+   [
+    7750,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.085,
+  "yawInertia": 0.931
+ },
+ "editions": [
+  {
+   "id": "track",
+   "name": "Track",
+   "tagline": "Track-only V12: 820 hp, no road car rules.",
+   "number": 21,
+   "paint": 1,
+   "color": 2764339,
+   "finish": "metallic",
+   "rim": 1776672,
+   "caliper": 16724016
+  }
+ ],
+ "credit": "Model Information:\n* title:\tAston Martin Vulcan\n* source:\thttps://sketchfab.com/3d-models/aston-martin-vulcan-707342c93db7411bb29c077d3ef2b147\n* author:\tOutlaw Games™ (https://sketchfab.com/Outlaw_Games)\n\nModel License:\n* license type:\tCC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)\n* requirements:\tAuthor must be credited. No commercial use.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"Aston Martin Vulcan\" (https://sketchfab.com/3d-models/aston-martin-vulcan-707342c93db7411bb29c077d3ef2b147) by Outlaw Ga"
+}

@@ -145,7 +145,7 @@ kbd { font: 600 12px/1 var(--font); letter-spacing: .02em; min-width: 26px; padd
 #cars::before { content: ""; position: absolute; inset: 0; background-image: repeating-linear-gradient(135deg, rgba(79,209,217,.035) 0 2px, transparent 2px 12px); }
 #cars .wrap { position: absolute; inset: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: var(--gutter); gap: 16px; }
 .carousel { position: relative; overflow: hidden; display: flex; align-items: center; margin: 0 calc(-1 * var(--gutter)); }
-.track-cards { display: flex; gap: 26px; padding: 0 var(--gutter); transition: transform .38s var(--ease); will-change: transform; }
+.track-cards { display: flex; flex: none; gap: 26px; padding: 0 var(--gutter); transition: transform .38s var(--ease); will-change: transform; }
 .card { pointer-events: auto; flex: none; width: min(clamp(280px, 30vw, 380px), calc((100vh - 250px) * 0.66)); background: var(--panel); border: 1.5px solid var(--line); border-radius: var(--r-card); overflow: hidden;
   display: flex; flex-direction: column; cursor: pointer; transition: border-color .2s, transform .3s var(--ease), opacity .3s; opacity: .62; transform: scale(.94); text-align: left; padding: 0; }
 .card.current { opacity: 1; transform: none; border-color: var(--accent); box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(79,209,217,.25); }
@@ -749,6 +749,44 @@ body.roam #hud-event .ev-laps { display: none; }
   .gx-panel { left: var(--gutter); right: var(--gutter); width: auto; top: 48%; }
   .gx-title { left: var(--gutter); right: var(--gutter); top: 70px; }
 }
+/* ── 9B: the garage as a Forza-style tile menu (left), options beside it, the car on the right ── */
+#garage.gx { --gx-nav: 318px; --gx-panel: 370px; }
+#garage .gx-nav { top: 84px; bottom: auto; gap: 0; }
+#garage .gx-search { margin-bottom: 10px; }
+#garage .gx-list { padding: 0; gap: 0; background: none; border: 0; backdrop-filter: none; overflow: visible; }
+.gx-tabs { display: flex; gap: 2px; margin-bottom: 8px; }
+.gx-tab { flex: 1; background: rgba(8,16,18,.72); border: 1px solid var(--line); color: var(--ink-2); font: 600 12px var(--font); letter-spacing: .14em; text-transform: uppercase; padding: 9px 6px; cursor: pointer; }
+.gx-tab:first-child { border-radius: 6px 0 0 6px; } .gx-tab:last-child { border-radius: 0 6px 6px 0; }
+.gx-tab.on { background: #e7f03a; color: #0b1012; border-color: #e7f03a; }
+.gx-head { background: #e7f03a; color: #0b1012; font: 700 17px var(--font); padding: 9px 12px; border-radius: 4px 4px 0 0; letter-spacing: .01em; }
+.gx-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px; background: rgba(8,16,18,.55); border-radius: 0 0 6px 6px; backdrop-filter: blur(10px); }
+.gx-tile { position: relative; aspect-ratio: 1; display: grid; place-items: center; background: #f3f4f2; border: 3px solid transparent; border-radius: 3px; cursor: pointer; padding: 0; transition: transform .15s var(--ease), border-color .15s; }
+.gx-tile svg { width: 48%; height: 48%; stroke: #0b1012; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.gx-tile .lv { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font: 700 9.5px var(--font); letter-spacing: .1em; text-transform: uppercase; color: #3a4446; font-style: normal; }
+.gx-tile.on { background: #fff; border-color: #0b1012; box-shadow: inset 0 0 0 2px #e7f03a; }
+.gx-tile.focus, .gx-tile:hover { border-color: #e7f03a; transform: scale(1.04); z-index: 2; box-shadow: 0 0 0 2px #0b1012, 0 10px 24px rgba(0,0,0,.4); }
+.gx-tile[hidden] { display: none; }
+#garage .gx-panel { left: calc(var(--gutter) + var(--gx-nav) + 14px); right: auto; top: 84px; bottom: 70px; }
+#garage .gx-title { left: auto; right: var(--gutter); top: 84px; width: min(46vw, 640px); text-align: right; justify-items: end; }
+#garage .gx-rail { display: none; }
+#garage .gx-drag { inset: 70px var(--gutter) 60px calc(var(--gutter) + var(--gx-nav) + var(--gx-panel) + 30px); }
+.gx-metric .b { position: relative; }
+.gx-metric .b em { position: absolute; top: 0; bottom: 0; }
+.gx-metric .b em.gain { background: #8fd64a; box-shadow: 0 0 8px #8fd64a; }
+.gx-metric .b em.loss { background: #ff4f5e; }
+.gx-levels { display: grid; gap: 6px; }
+.gx-level { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid var(--line-2); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.gx-level b { font-size: var(--t-sm); font-weight: 600; }
+.gx-level small { color: var(--ink-2); font-size: 12px; }
+.gx-level em { font-style: normal; font: 700 12px var(--font); color: #0b1012; background: #e7f03a; padding: 3px 7px; border-radius: 3px; }
+.gx-level .pips { display: flex; gap: 3px; }
+.gx-level .pips i { width: 7px; height: 14px; border-radius: 2px; background: rgba(255,255,255,.14); }
+.gx-level .pips i.f { background: #e7f03a; }
+.gx-level.on { border-color: #e7f03a; background: rgba(231,240,58,.08); }
+.gx-level.dear { opacity: .55; }
+.gx-level.focus, .gx-level:hover { border-color: #fff; }
+@media (max-width: 1100px) { #garage.gx { --gx-nav: 252px; --gx-panel: 320px; } #garage .gx-search { display: flex; } }
+@media (max-width: 760px) { #garage .gx-nav { display: flex; left: var(--gutter); right: var(--gutter); width: auto; } #garage .gx-tiles { grid-template-columns: repeat(6, 1fr); } #garage .gx-panel { left: var(--gutter); top: 52%; } }
 </style>
 </head>
 <body>
@@ -803,7 +841,7 @@ body.roam #hud-event .ev-laps { display: none; }
     <div class="hub-id">
       <div class="hub-car" id="home-car"><span class="pi" id="hub-pi"><b>A</b><span>700</span></span><span class="nm" id="hub-carname">Phantom X1 · Street</span></div>
       <button class="hub-driver" type="button" data-nav id="home-driver" title="Change your driver name"><i class="av" id="hub-av">D</i><b id="home-name">Driver</b></button>
-      <div class="hub-cr" title="Speed points"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><b class="num" id="home-sp">0</b><small>SP</small></div>
+      <div class="hub-cr" title="Credits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M14.5 9.2a3 3 0 100 5.6" fill="none" stroke="#0b1517" stroke-width="2"/></svg><b class="num" id="home-sp">0</b><small>CR</small></div>
     </div>
   </header>
   <div class="hub-grid" id="home-menu"></div>
@@ -845,7 +883,7 @@ body.roam #hud-event .ev-laps { display: none; }
     <button class="icon-btn" type="button" data-nav data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="gx-crumb"><span class="label">Garage</span><b id="gx-section">Exterior</b></div>
     <div class="gx-cur">
-      <span title="Speed points"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><b class="num" id="gx-sp">0</b><small>SP</small></span>
+      <span title="Credits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><b class="num" id="gx-sp">0</b><small>CR</small></span>
       <span title="Editions you own"><svg viewBox="0 0 24 24"><path d="M3 15l2-5c.5-1.3 1.6-2 3-2h8c1.4 0 2.5.7 3 2l2 5v3H3z"/></svg><b class="num" id="gx-owned">1/4</b><small>Cars</small></span>
     </div>
   </header>

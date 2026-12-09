@@ -4,6 +4,7 @@
 // tracks laps and positions, and runs the grid countdown.
 // No rendering imports: main.ts draws it, and the Stage 2D server will run this same class.
 // ─────────────────────────────────────────────────────────────────────────────
+import { playerUpgrades } from './Upgrades';
 import { prof } from '../core/Profiler';
 import { AIDriver, Style } from '../ai/AIDriver';
 import { RacingLine } from '../ai/RacingLine';
@@ -203,7 +204,7 @@ export class Race {
       const edition = sp.edition ?? 'x1-street';
       // 4.6: an AI rival in an imported car drives with that car's engine, gearbox and aero
       const aiOwn = sp.kind === 'ai' && modelOf(edition).visual === 'imported';
-      const physics = new VehiclePhysics(world, sp.kind === 'player' ? tunedVehicle(edition, aids) : aiOwn ? tunedVehicle(edition, EXPERT_AIDS) : undefined);
+      const physics = new VehiclePhysics(world, sp.kind === 'player' ? tunedVehicle(edition, aids, playerUpgrades()) : aiOwn ? tunedVehicle(edition, EXPERT_AIDS) : undefined);
       const car: RaceCar = {
         id: i, name: sp.name, number: sp.number, isPlayer: sp.kind === 'player', paint: sp.paint, physics, s: physics.s,
         driver: sp.kind === 'ai' ? new AIDriver(world, this.line, sp.style ?? 'clean', AI.levels[difficulty], 1000 + sp.grid * 77) : null,

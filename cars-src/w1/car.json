@@ -1,0 +1,87 @@
+{
+ "id": "w1",
+ "name": "W1",
+ "maker": "McLaren",
+ "year": 2025,
+ "sound": "x1",
+ "price": 950000,
+ "set": {
+  "torque": 961.7,
+  "idleRpm": 900,
+  "redlineRpm": 9200,
+  "upshiftRpm": 9000,
+  "gearRatios": [
+   3.513,
+   2.766,
+   2.177,
+   1.714,
+   1.35,
+   1.062,
+   0.836
+  ],
+  "finalDrive": 3.8,
+  "mass": 1399,
+  "dragCoef": 0.728,
+  "downforce": 1.5,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    6624,
+    1.0
+   ],
+   [
+    8280,
+    0.96
+   ],
+   [
+    9200,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.067,
+  "yawInertia": 0.965
+ },
+ "editions": [
+  {
+   "id": "papaya",
+   "name": "Papaya",
+   "tagline": "The F1 car's orange over bare carbon. 1258 hp of hybrid V8.",
+   "number": 1,
+   "paint": 3,
+   "color": 16744448,
+   "finish": "gloss",
+   "rim": 1776672,
+   "caliper": 16744448
+  },
+  {
+   "id": "stealth",
+   "name": "Stealth",
+   "tagline": "Satin black and carbon, nothing to look at but the speed.",
+   "number": 17,
+   "paint": 5,
+   "color": 1382171,
+   "finish": "matte",
+   "rim": 1382171,
+   "caliper": 14737632
+  }
+ ],
+ "credit": "Model Information:\n* title:\t2025 McLaren W1\n* source:\thttps://sketchfab.com/3d-models/2025-mclaren-w1-519ee6f9089b4d548cd4384ef159f62e\n* author:\tDdiaz Design (https://sketchfab.com/ddiaz-design)\n\nModel License:\n* license type:\tCC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)\n* requirements:\tAuthor must be credited. No commercial use. Modified versions must have the same license.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"2025 McLaren W1\" (https://sketchfab.com/3d-models/2025-mclaren-w1-519ee6f9089"
+}

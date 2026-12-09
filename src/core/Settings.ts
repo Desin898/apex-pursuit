@@ -27,6 +27,14 @@ export interface Settings {
   name: string; // driver name shown to friends online
   loadout: Loadout; // chosen car edition and garage look
   speedPoints: number; // earned by driving: drifts, air, laps, wins
+  /** 9B: credits, earned with Speed Points and spent in the Autoshow and on parts */
+  credits: number;
+  /** 9B: models bought in the Autoshow */
+  ownedCars: string[];
+  /** 9B: parts fitted, per model */
+  upgrades: Record<string, import('../game/Upgrades').Upgrades>;
+  /** 9B: the welcome credits were given */
+  creditsGift: boolean;
   hudScale: number; // 0.8..1.25
   colourSafe: boolean; // colour-blind-safe police and rival colours
   // driver aids (3C)
@@ -131,6 +139,10 @@ export const defaults: Settings = {
   name: 'Driver ' + Math.floor(10 + Math.random() * 90),
   loadout: defaultLoadout(),
   speedPoints: 0,
+  credits: 0,
+  ownedCars: [],
+  upgrades: {},
+  creditsGift: false,
   hudScale: 1,
   colourSafe: false,
   stability: 'arcade',

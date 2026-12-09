@@ -1,0 +1,87 @@
+{
+ "id": "tourbillon",
+ "name": "Tourbillon",
+ "maker": "Bugatti",
+ "year": 2026,
+ "sound": "x1",
+ "price": 3600000,
+ "set": {
+  "torque": 1387.1,
+  "idleRpm": 900,
+  "redlineRpm": 9000,
+  "upshiftRpm": 8800,
+  "gearRatios": [
+   2.864,
+   2.255,
+   1.775,
+   1.397,
+   1.1,
+   0.866,
+   0.682
+  ],
+  "finalDrive": 3.8,
+  "mass": 1995,
+  "dragCoef": 0.594,
+  "downforce": 1.3,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    6480,
+    1.0
+   ],
+   [
+    8100,
+    0.96
+   ],
+   [
+    9000,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.038,
+  "yawInertia": 1.376
+ },
+ "editions": [
+  {
+   "id": "launch",
+   "name": "Launch",
+   "tagline": "A naturally aspirated V16 and three motors. 1775 hp.",
+   "number": 16,
+   "paint": 4,
+   "color": 1916794,
+   "finish": "metallic",
+   "rim": 1776672,
+   "caliper": 2780415
+  },
+  {
+   "id": "noir",
+   "name": "Noir",
+   "tagline": "Black on black, the C line in polished aluminium.",
+   "number": 1,
+   "paint": 5,
+   "color": 789776,
+   "finish": "pearl",
+   "rim": 789776,
+   "caliper": 14211288
+  }
+ ],
+ "credit": "Model Information:\n* title:\t2026 Bugatti Tourbillon\n* source:\thttps://sketchfab.com/3d-models/2026-bugatti-tourbillon-4f63f5a74611477989cefd9861b9784a\n* author:\tDdiaz Design (https://sketchfab.com/ddiaz-design)\n\nModel License:\n* license type:\tCC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)\n* requirements:\tAuthor must be credited. No commercial use. Modified versions must have the same license.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"2026 Bugatti Tourbillon\" (https://sketchfab.com/3d-models/202"
+}

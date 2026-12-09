@@ -1,0 +1,76 @@
+{
+ "id": "gemera",
+ "name": "Gemera",
+ "maker": "Koenigsegg",
+ "year": 2024,
+ "sound": "x1",
+ "price": 2000000,
+ "set": {
+  "torque": 1406.7,
+  "idleRpm": 900,
+  "redlineRpm": 8500,
+  "upshiftRpm": 8300,
+  "gearRatios": [
+   2.84,
+   2.236,
+   1.76,
+   1.386,
+   1.091,
+   0.859,
+   0.676
+  ],
+  "finalDrive": 3.8,
+  "mass": 1850,
+  "dragCoef": 0.659,
+  "downforce": 1.3,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    6120,
+    1.0
+   ],
+   [
+    7650,
+    0.96
+   ],
+   [
+    8500,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.042,
+  "yawInertia": 1.276
+ },
+ "editions": [
+  {
+   "id": "mega",
+   "name": "Mega Car",
+   "tagline": "Four seats, 1700 hp, a twin-turbo V8 and three motors.",
+   "number": 4,
+   "paint": 0,
+   "color": 15921906,
+   "finish": "gloss",
+   "rim": 1776672,
+   "caliper": 15906565
+  }
+ ],
+ "credit": "Model Information:\n* title:\tFree Koenigsegg Gemera\n* source:\thttps://sketchfab.com/3d-models/free-koenigsegg-gemera-8bae74bd359940508717afb5c1f212a3\n* author:\tDesiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)\n\nModel License:\n* license type:\tCC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)\n* requirements:\tAuthor must be credited. Commercial use is allowed.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"Free Koenigsegg Gemera\" (https://sketchfab.com/3d-models/free-koenigsegg-gemera-8bae74bd359940508717afb5c"
+}

@@ -1,0 +1,87 @@
+{
+ "id": "m4wb",
+ "name": "M4 Widebody",
+ "maker": "BMW",
+ "year": 2021,
+ "sound": "x1",
+ "price": 110000,
+ "set": {
+  "torque": 634.9,
+  "idleRpm": 900,
+  "redlineRpm": 7200,
+  "upshiftRpm": 7000,
+  "gearRatios": [
+   3.155,
+   2.484,
+   1.955,
+   1.539,
+   1.212,
+   0.954,
+   0.751
+  ],
+  "finalDrive": 3.8,
+  "mass": 1700,
+  "dragCoef": 0.568,
+  "downforce": 1.0,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    5184,
+    1.0
+   ],
+   [
+    6480,
+    0.96
+   ],
+   [
+    7200,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 0.972,
+  "yawInertia": 1.172
+ },
+ "editions": [
+  {
+   "id": "tnr",
+   "name": "Widebody",
+   "tagline": "Arches out, wing up, 650 hp from the straight six.",
+   "number": 4,
+   "paint": 4,
+   "color": 1989590,
+   "finish": "metallic",
+   "rim": 1776672,
+   "caliper": 13112348
+  },
+  {
+   "id": "frozen",
+   "name": "Frozen Grey",
+   "tagline": "Matte grey, red calipers, a street car with a race car's stance.",
+   "number": 82,
+   "paint": 1,
+   "color": 7040626,
+   "finish": "matte",
+   "rim": 1382171,
+   "caliper": 13112348
+  }
+ ],
+ "credit": "Model Information:\n* title:\tBMW M4 Widebody Modified\n* source:\thttps://sketchfab.com/3d-models/bmw-m4-widebody-modified-4738e45152e144abac79da2a2b9a4c49\n* author:\tVTDAT23 (https://sketchfab.com/VTDAT23)\n\nModel License:\n* license type:\tCC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)\n* requirements:\tAuthor must be credited. Commercial use is allowed.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"BMW M4 Widebody Modified\" (https://sketchfab.com/3d-models/bmw-m4-widebody-modified-4738e45152e144abac79da2a2b9a4c49) b"
+}

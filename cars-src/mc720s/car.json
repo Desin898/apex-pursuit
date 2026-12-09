@@ -1,0 +1,87 @@
+{
+ "id": "mc720s",
+ "name": "720S Spider",
+ "maker": "McLaren",
+ "year": 2019,
+ "sound": "x1",
+ "price": 330000,
+ "set": {
+  "torque": 587.5,
+  "idleRpm": 900,
+  "redlineRpm": 8500,
+  "upshiftRpm": 8300,
+  "gearRatios": [
+   3.331,
+   2.623,
+   2.065,
+   1.626,
+   1.28,
+   1.008,
+   0.793
+  ],
+  "finalDrive": 3.8,
+  "mass": 1468,
+  "dragCoef": 0.444,
+  "downforce": 1.5,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    6120,
+    1.0
+   ],
+   [
+    7650,
+    0.96
+   ],
+   [
+    8500,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.046,
+  "yawInertia": 1.012
+ },
+ "editions": [
+  {
+   "id": "spider",
+   "name": "Spider",
+   "tagline": "The roof folds away in eleven seconds. 710 hp.",
+   "number": 72,
+   "paint": 0,
+   "color": 14211288,
+   "finish": "pearl",
+   "rim": 2763567,
+   "caliper": 16744448
+  },
+  {
+   "id": "azores",
+   "name": "Azores",
+   "tagline": "Deep McLaren blue with orange calipers.",
+   "number": 7,
+   "paint": 4,
+   "color": 1522286,
+   "finish": "metallic",
+   "rim": 1382171,
+   "caliper": 16744448
+  }
+ ],
+ "credit": "Model Information:\n* title:\tMcLaren 720s Spider\n* source:\thttps://sketchfab.com/3d-models/mclaren-720s-spider-e820cf40821940bcafebf24bec693d16\n* author:\tMpgs Studios (https://sketchfab.com/mpgs.studio)\n\nModel License:\n* license type:\tCC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)\n* requirements:\tAuthor must be credited. Commercial use is allowed.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"McLaren 720s Spider\" (https://sketchfab.com/3d-models/mclaren-720s-spider-e820cf40821940bcafebf24bec693d16) by Mpgs Stud"
+}

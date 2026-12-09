@@ -1,0 +1,87 @@
+{
+ "id": "db12",
+ "name": "DB12",
+ "maker": "Aston Martin",
+ "year": 2024,
+ "sound": "x1",
+ "price": 245000,
+ "set": {
+  "torque": 674.2,
+  "idleRpm": 900,
+  "redlineRpm": 7000,
+  "upshiftRpm": 6800,
+  "gearRatios": [
+   2.879,
+   2.266,
+   1.784,
+   1.405,
+   1.106,
+   0.871,
+   0.685
+  ],
+  "finalDrive": 3.8,
+  "mass": 1685,
+  "dragCoef": 0.485,
+  "downforce": 1.0,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    5040,
+    1.0
+   ],
+   [
+    6300,
+    0.96
+   ],
+   [
+    7000,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 0.994,
+  "yawInertia": 1.162
+ },
+ "editions": [
+  {
+   "id": "gt",
+   "name": "GT",
+   "tagline": "A super tourer: twin-turbo V12 manners, V8 punch.",
+   "number": 12,
+   "paint": 6,
+   "color": 2054716,
+   "finish": "metallic",
+   "rim": 2763567,
+   "caliper": 1118481
+  },
+  {
+   "id": "silver",
+   "name": "Silver Birch",
+   "tagline": "The colour every Aston should come in.",
+   "number": 7,
+   "paint": 1,
+   "color": 12567495,
+   "finish": "metallic",
+   "rim": 2763567,
+   "caliper": 13112348
+  }
+ ],
+ "credit": "Model Information:\n* title:\t2024 Aston Martin DB12\n* source:\thttps://sketchfab.com/3d-models/2024-aston-martin-db12-8c4ca9512b5344b394df814642be2f3d\n* author:\tDdiaz Design (https://sketchfab.com/ddiaz-design)\n\nModel License:\n* license type:\tCC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)\n* requirements:\tAuthor must be credited. No commercial use. Modified versions must have the same license.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"2024 Aston Martin DB12\" (https://sketchfab.com/3d-models/2024-a"
+}

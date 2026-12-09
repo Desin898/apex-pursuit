@@ -46,6 +46,7 @@ import { AuroraStretch, auroraAt, pickAuroraStretches } from './world/auroraZone
 import { fitLaps, joinText, lapChoices, pursuitPacing } from './game/pacing';
 import { staticBatch } from './world/StaticBatch';
 import { PhotoMode } from './ui/PhotoMode';
+import { setPlayerUpgrades, type Upgrades } from './game/Upgrades';
 import { crossTrap, isSolo, MEDAL_BONUS, medalOf, MODE_NAMES, ModeKind, ModeRun, newRun, parLap } from './game/Modes';
 import { GpuTimer } from './fx/GpuTimer';
 import { prof } from './core/Profiler';
@@ -68,7 +69,7 @@ const QUALITY_ORDER: Quality[] = ['low', 'medium', 'high', 'ultra'];
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 class Game {
-  private settings: Settings = loadSettings();
+  private settings: Settings = giftCredits(loadSettings());
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   // 4D: the venue comes from ?venue= or the saved setting; switching venue reloads the page
@@ -460,7 +461,7 @@ class Game {
     this.input.settings.deadzone = s.deadzone;
     this.input.settings.steerCurve = STEER_CURVES[s.steerSensitivity] ?? 1.6;
     this.physics.s.manual = s.manual;
-    this.physics.setParams(tunedVehicle(this.race.player.edition, this.aids()));
+    this.physics.setParams(tunedVehicle(this.race.player.edition, this.aids(), this.upsFor(this.race.player.edition)));
     this.race.steerAssist = STEER_ASSIST[s.steerAssist] ?? 0;
     this.rig.shakeScale = s.cameraShake;
     this.rig.nearHeight = clamp(s.chaseHeight ?? 1.75, 1.2, 2.6);
@@ -1424,9 +1425,15 @@ class Game {
     this.car.setLook(look);
   }
 
+  /** 9B: the parts fitted to an edition's model */
+  private upsFor(edition: string): Upgrades | undefined {
+    return this.settings.upgrades?.[modelOf(edition).id];
+  }
+
   private earn(points: number): void {
     if (points <= 0) return;
     this.settings.speedPoints = Math.round(this.settings.speedPoints + points);
+    this.settings.credits = Math.round((this.settings.credits ?? 0) + points);
     this.raceEarned += points;
   }
 
@@ -1445,6 +1452,7 @@ class Game {
 
   private makeRace(specs?: CarSpec[]): Race {
     const s = this.settings;
+    setPlayerUpgrades(this.upsFor(s.loadout.edition));
     const route = specs ? null : this.eventRoute();
     const touge = !!route && s.raceType === 'touge';
     const solo = !specs && this.mode === 'race' && isSolo(s.raceType) && this.online?.status !== 'online';
@@ -2638,7 +2646,7 @@ class Game {
       c.updateProjectionMatrix();
     } else if (this.bench) this.benchCamera(dt);
     else if (this.state !== 'photo') this.rig.update(rp, s, dt, { x: pl ? a.lookX : 0, y: pl ? a.lookY : 0, back: pl && a.lookBack, side: pl ? a.lookSide : 0, mouse: pl ? a.mouseLook : null }, this.state === 'menu' ? (this.screens.showroom ? 'showroom' : 'home') : false);
-    this.rig.showroomShift = this.screens.current === 'garage' ? -0.05 : 0.24;
+    this.rig.showroomShift = this.screens.current === 'garage' ? 0.34 : 0.24;
     // 4E: the Air One arrival shot: looking down from the helicopter at your car
     if (this.airCam > 0) {
       this.airCam -= dt;
@@ -3435,6 +3443,18 @@ function classifyName(id: string): DeviceKind {
   if (/054c|dualshock|dualsense|playstation|wireless controller/i.test(id)) return 'playstation';
   if (/xbox|xinput|045e/i.test(id)) return 'xbox';
   return 'generic';
+}
+
+/** 9B: credits arrive with the Autoshow: 250,000 to start, plus what you had already earned */
+function giftCredits(s: Settings): Settings {
+  if (!s.creditsGift) {
+    s.credits = (s.credits ?? 0) + 250000 + Math.round(s.speedPoints);
+    s.ownedCars ??= [];
+    s.upgrades ??= {};
+    s.creditsGift = true;
+    saveSettings(s);
+  }
+  return s;
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));

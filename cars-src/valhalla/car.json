@@ -1,0 +1,76 @@
+{
+ "id": "valhalla",
+ "name": "Valhalla",
+ "maker": "Aston Martin",
+ "year": 2026,
+ "sound": "x1",
+ "price": 900000,
+ "set": {
+  "torque": 974.9,
+  "idleRpm": 900,
+  "redlineRpm": 7200,
+  "upshiftRpm": 7000,
+  "gearRatios": [
+   2.749,
+   2.165,
+   1.704,
+   1.342,
+   1.056,
+   0.831,
+   0.655
+  ],
+  "finalDrive": 3.8,
+  "mass": 1655,
+  "dragCoef": 0.577,
+  "downforce": 1.3,
+  "shiftTime": 0.07,
+  "torqueCurve": [
+   [
+    0,
+    0.45
+   ],
+   [
+    1500,
+    0.62
+   ],
+   [
+    3000,
+    0.82
+   ],
+   [
+    4500,
+    0.95
+   ],
+   [
+    5184,
+    1.0
+   ],
+   [
+    6480,
+    0.96
+   ],
+   [
+    7200,
+    0.88
+   ]
+  ]
+ },
+ "tune": {
+  "gripAsphalt": 1.024,
+  "yawInertia": 1.141
+ },
+ "editions": [
+  {
+   "id": "podium",
+   "name": "Podium Green",
+   "tagline": "A mid-engined hybrid V8 with the F1 team's green.",
+   "number": 7,
+   "paint": 6,
+   "color": 1002042,
+   "finish": "metallic",
+   "rim": 1776672,
+   "caliper": 14221114
+  }
+ ],
+ "credit": "Model Information:\n* title:\t2026 Aston Martin Valhalla\n* source:\thttps://sketchfab.com/3d-models/2026-aston-martin-valhalla-deeba86cc31e47de90237cafdf2be348\n* author:\tDdiaz Design (https://sketchfab.com/ddiaz-design)\n\nModel License:\n* license type:\tCC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)\n* requirements:\tAuthor must be credited. No commercial use. Modified versions must have the same license.\n\nIf you use this 3D model in your project be sure to copy paste this credit wherever you share it:\nThis work is based on \"2026 Aston Martin Valhalla\" (https://sketchfab.com/3d-m"
+}
