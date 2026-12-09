@@ -35,6 +35,8 @@ export interface Actions {
   fullscreen: boolean;
   /** next music track (M, or L3 + R3) */
   musicNext: boolean;
+  /** 7D: the city map (G; touchpad or D-pad down) */
+  map: boolean;
   /** 4D.1 one-shots for the music menu: □ / T (all on / off), △ / Y (play / stop), R1 / X (tick this track), Tab (open music) */
   square: boolean;
   triangle: boolean;
@@ -81,6 +83,7 @@ const KEYS = {
   paintNext: ['KeyV'],
   fullscreen: ['KeyF'],
   musicNext: ['KeyM'],
+  map: ['KeyG'],
   square: ['KeyT'],
   triangle: ['KeyY'],
   tick: ['KeyX'],
@@ -102,7 +105,7 @@ function classify(id: string): DeviceKind {
 export class InputManager {
   readonly actions: Actions = {
     throttle: 0, brake: 0, steer: 0, analogSteer: false, handbrake: false, nitro: false, lookBack: false, horn: false, lookX: 0, lookY: 0, lookSide: 0, mouseLook: null,
-    shiftUp: false, shiftDown: false, camera: false, reset: false, pause: false, paintNext: false, paintPrev: false, fullscreen: false, musicNext: false, square: false, triangle: false, tick: false, musicMenu: false,
+    shiftUp: false, shiftDown: false, camera: false, reset: false, pause: false, paintNext: false, paintPrev: false, fullscreen: false, musicNext: false, map: false, square: false, triangle: false, tick: false, musicMenu: false,
     up: false, down: false, left: false, right: false, accept: false, back: false, any: false,
   };
   settings: InputSettings = { deadzone: 0.08, steerCurve: 1.6, triggerCurve: 1.0 };
@@ -235,6 +238,7 @@ export class InputManager {
     let paintPrev = false;
     const fullscreen = this.pressed(KEYS.fullscreen);
     let musicNext = this.pressed(KEYS.musicNext);
+    let map = this.pressed(KEYS.map);
     let square = this.pressed(KEYS.square);
     let triangle = this.pressed(KEYS.triangle);
     let tick = this.pressed(KEYS.tick);
@@ -346,6 +350,7 @@ export class InputManager {
         square = square || edge(M.square);
         tick = tick || edge(M.r1);
         reset = reset || edge(M.share);
+        map = map || edge(M.touchpad) || (dDown && !this.prevDpad.down);
         pause = pause || edge(M.options);
         accept = accept || edge(M.cross);
         back = back || edge(M.circle);
@@ -357,6 +362,7 @@ export class InputManager {
         if (dRight && !this.prevDpad.right) paintNext = true;
         if (dLeft && !this.prevDpad.left) paintPrev = true;
       }
+      this.prevDpad.down = dDown;
       this.prevDpad.left = dLeft;
       this.prevDpad.right = dRight;
       for (let i = 0; i < gp.buttons.length; i++) this.prevButtons[i] = btn(i);
@@ -383,6 +389,7 @@ export class InputManager {
     a.paintPrev = paintPrev;
     a.fullscreen = fullscreen;
     a.musicNext = musicNext;
+    a.map = map;
     a.square = square;
     a.triangle = triangle;
     a.tick = tick;
@@ -398,7 +405,7 @@ export class InputManager {
     return a;
   }
 
-  private prevDpad = { left: false, right: false };
+  private prevDpad = { left: false, right: false, down: false };
 
   /** Menu key-repeat: fires on press, then after 0.38 s, then every 0.11 s. */
   private repeater(k: 'up' | 'down' | 'left' | 'right', held: boolean, dt: number): boolean {

@@ -249,6 +249,11 @@ export class HUD {
     this.soundEl.hidden = !on;
   }
 
+  /** 7D: the minimap's city street map, free roam and waypoint */
+  get map(): MiniMap {
+    return this.minimap;
+  }
+
   // ── Minimap ────────────────────────────────────────────────────────────
   drawMap(x: number, z: number, yaw: number, speed: number, others: { x: number; z: number; color: string }[], icons: MapIcon[], time: number, dt: number): void {
     // the minimap redraws at 30 Hz at most (4B.2): nobody can tell, and it saves a canvas redraw

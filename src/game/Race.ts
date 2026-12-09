@@ -157,6 +157,9 @@ export class Race {
     return this.clock;
   }
 
+  /** 7D: free roam in the city: no circuit to keep to, so no automatic rejoin, and a reset sets
+   *  the car back on its wheels where it is */
+  freeRoam = false;
   /** laps to race; 0 = endless (free run) */
   targetLaps = 0;
   /** seconds since the player crossed the line (−1 = not finished) */
@@ -598,7 +601,7 @@ export class Race {
     const s = p.s;
     const r = this.recovery;
     this.rejoined = false;
-    if (p.finished || this.countdown > 0 || p.remote || (this.pursuit && this.pursuit.bustedT > 0)) {
+    if (this.freeRoam || p.finished || this.countdown > 0 || p.remote || (this.pursuit && this.pursuit.bustedT > 0)) {
       r.stuckFor = 0;
       r.wrongWay = false;
       return;
@@ -618,6 +621,12 @@ export class Race {
    * it, facing the right way, rolling at a sensible speed, and briefly ghosted.
    */
   rejoin(c: RaceCar): void {
+    if (this.freeRoam) {
+      // back on its wheels, where it is, facing the way it was going
+      const yaw = c.s.speed > 2 ? Math.atan2(c.s.vx, c.s.vz) : c.s.yaw;
+      c.physics.reset(c.s.x, c.s.z, yaw);
+      return;
+    }
     const S = this.world.samples;
     const N = S.length;
     let i = c.trackIndex;

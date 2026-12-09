@@ -22,7 +22,9 @@ import { ActionName, DeviceKind, deviceLabel, glyph, InputManager } from './inpu
 import { HUD } from './ui/HUD';
 import { Menu, MenuPage } from './ui/Menu';
 import { renderCards } from './ui/CardRenders';
-import { artUrl } from './ui/art';
+import { artUrl, assetUrl } from './ui/art';
+import { CityMap } from './ui/CityMap';
+import { districtAt, TOKYO_MAP_BOUNDS } from './world/tokyo/districts';
 import { Screens } from './ui/Screens';
 import { defaultLoadout, DriverAids, EDITIONS, lookFromPaint, lookOf, modelOf, tunedVehicle } from './vehicle/Cars';
 import { PhantomX1 } from './vehicle/PhantomX1';
@@ -108,6 +110,11 @@ class Game {
   /** 4G.2: music paused by "music in races: off" (shared online as stopped) */
   private musicHeld = false;
   private hud = new HUD(this.world);
+  // 7D: Tokyo: the full-screen city map, the street map under the minimap, the waypoint beam
+  private cityMap: CityMap | null = this.world.venue.look === 'city' ? new CityMap(this.world) : null;
+  private cityInit = this.initCity();
+  private beam: THREE.Group | null = null;
+  private district = '';
   private menu = new Menu();
   private screens: Screens;
   /** where the list menu was opened from: the pause menu in a race, or settings from home */
@@ -1210,6 +1217,7 @@ class Game {
   }
 
   private enterRace(): void {
+    this.district = '';
     this.screens.show(null);
     this.state = 'playing';
     this.resetRaceFlow();
@@ -1263,7 +1271,7 @@ class Game {
     return EVENTS.findIndex((e) => e.type === type && e.laps === s.laps && e.weather === s.weather && e.time === s.timeOfDay);
   }
   private eventName(): string {
-    if (this.mode === 'free') return 'Free run';
+    if (this.mode === 'free') return this.cityMap ? 'Tokyo' : 'Free run';
     const route = this.eventRoute();
     if (route) return `${route.name} ${this.settings.raceType === 'touge' ? 'Touge' : 'Sprint'}`;
     const i = this.eventIndex();
@@ -1299,16 +1307,19 @@ class Game {
     const c = this.env.conditions;
     const free = this.mode === 'free';
     const kind = free ? 'free' : this.race.pursuit ? 'pursuit' : 'circuit';
+    const roam = this.race.freeRoam;
     const wx = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow' }[c.weather] ?? c.weather;
     const tod = c.time === 'night' ? 'Night' : c.time === 'dynamic' ? 'Dusk to night' : 'Dusk';
     const laps = this.race.targetLaps;
     const rt = this.race.route;
-    const sub = free
+    const sub = roam
+      ? `${this.district || 'Tokyo'} · ${wx} · ${tod}`
+      : free
       ? `${this.world.venue.name} · ${wx} · ${tod}`
       : rt
         ? `${this.race.match ? 'Touge 1v1' : 'Sprint'} · ${(rt.len / 1000).toFixed(1)} km · ${wx} · ${tod}`
         : `${kind === 'pursuit' ? 'Pursuit' : 'Circuit'} · ${laps} laps · ${wx} · ${tod}`;
-    this.hud.kickerText = rt ? (this.race.match ? 'Touge battle' : 'Sprint event') : '';
+    this.hud.kickerText = roam ? 'Free roam · G for the map' : rt ? (this.race.match ? 'Touge battle' : 'Sprint event') : '';
     this.hud.setEvent(kind, this.eventName(), sub);
     this.hud.setRacingLine(this.race.line);
     this.boardT = 1;
@@ -1413,6 +1424,9 @@ class Game {
     // 5B.1: a lap count that suits this venue (1–3 on the 10 km mountain lap, 3–8 on the circuit)
     s.laps = fitLaps(this.world.trackLength, s.laps);
     r.targetLaps = this.mode === 'free' ? 0 : s.laps;
+    r.freeRoam = this.mode === 'free' && this.world.venue.look === 'city';
+    document.body.classList.toggle('roam', r.freeRoam);
+    if (this.hud) this.hud.map.roam = r.freeRoam; // (the first race is made before the HUD)
     if (route) {
       r.setRoute(route);
       if (touge) r.enableTouge(false);
@@ -1639,6 +1653,71 @@ class Game {
     flash.style.transition = 'opacity .45s';
     flash.classList.remove('on');
     setTimeout(() => (flash.style.background = ''), 500);
+  }
+
+  // ── 7D: Tokyo free roam: the city map, the waypoint, the neighbourhood you're in ──
+  private initCity(): boolean {
+    if (!this.cityMap) return false;
+    const img = new Image();
+    img.src = assetUrl('tokyo-map');
+    this.hud.map.setBackground(img, TOKYO_MAP_BOUNDS);
+    return true;
+  }
+
+  private openCityMap(): void {
+    const m = this.cityMap;
+    if (!m || this.state !== 'playing') return;
+    this.state = 'paused';
+    this.audio.setMuted(true);
+    this.haptics.stop(this.input.pad);
+    this.hud.setVisible(false);
+    const p = this.race.player.s;
+    const others = this.race.cars.filter((c) => !c.isPlayer && !c.gone).map((c) => ({ x: c.s.x, z: c.s.z, color: '#' + c.look.color.toString(16).padStart(6, '0') }));
+    m.onClose = () => {
+      m.hide();
+      this.hud.map.waypoint = m.waypoint;
+      this.setBeam(m.waypoint);
+      this.resume();
+    };
+    m.show({ x: p.x, z: p.z, yaw: p.yaw }, others);
+  }
+
+  /** a tall yellow beam of light standing on the waypoint (Forza-style), visible from far off */
+  private setBeam(w: { x: number; z: number } | null): void {
+    if (!this.beam) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 600, 20, 1, true).translate(0, 300, 0), mat);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 600, 12, 1, true).translate(0, 300, 0), mat.clone());
+      (core.material as THREE.MeshBasicMaterial).opacity = 0.7;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(5, 7, 40).rotateX(-Math.PI / 2).translate(0, 0.3, 0), mat.clone());
+      g.add(col, core, ring);
+      g.renderOrder = 3;
+      this.scene.add(g);
+      this.beam = g;
+    }
+    this.beam.visible = !!w;
+    if (w) this.beam.position.set(w.x, this.world.heightAt(w.x, w.z), w.z);
+  }
+
+  /** per frame in free roam: the neighbourhood name, and the waypoint when you get there */
+  private updateRoam(): void {
+    if (!this.race.freeRoam) return;
+    const p = this.race.player.s;
+    const d = districtAt(p.x, p.z);
+    if (d !== this.district) {
+      const first = !this.district;
+      this.district = d;
+      this.setEventPanel();
+      if (!first) this.hud.toast(d);
+    }
+    const w = this.hud.map.waypoint;
+    if (w && Math.hypot(w.x - p.x, w.z - p.z) < 22) {
+      this.hud.toast('Waypoint reached');
+      this.hud.map.waypoint = null;
+      if (this.cityMap) this.cityMap.waypoint = null;
+      this.setBeam(null);
+    }
   }
 
   private resume(): void {
@@ -2275,7 +2354,7 @@ class Game {
       this.screens.update(dt);
       this.attract(dt);
     } else if (this.state === 'paused') {
-      this.menu.handle(a);
+      if (!this.cityMap?.open) this.menu.handle(a);
     } else if (this.state === 'photo') {
       const r = this.photo.update(dt, a);
       this.post.photoDof = { focus: this.photo.focus, aperture: this.photo.aperture };
@@ -2298,6 +2377,7 @@ class Game {
         saveSettings(this.settings);
       }
       if (a.reset) this.manualRejoin();
+      if (a.map) this.openCityMap();
       if (a.shiftUp) this.pendingShiftUp = true;
       if (a.shiftDown) this.pendingShiftDown = true;
     }
@@ -2466,6 +2546,7 @@ class Game {
       this.hud.throttle = this.race.player.input.throttle;
       this.hud.drawMap(rp.x, rp.z, rp.yaw, Math.abs(s.speed), this.rivalBlips(), this.pview.mapIcons(this.icons), this.time, dt);
       this.updateBoard(dt);
+      this.updateRoam();
       this.updatePursuitHud(dt);
       this.updateTags();
     }

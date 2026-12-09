@@ -597,7 +597,9 @@ export class Screens {
         this.h.save();
         this.h.race();
       }, true],
-      ['free', 'Free run', this.h.venueId() === 'hanagiri-pass' ? 'The whole mountain pass, all to yourself' : 'The proving grounds, all to yourself', () => this.h.freeRun(), true],
+      this.h.venueId() === 'tokyo'
+        ? ['free', 'Free roam', 'Shibuya, Shinjuku and Minato: drive anywhere, set waypoints on the map (G)', () => this.h.freeRun(), true]
+        : ['free', 'Free run', this.h.venueId() === 'hanagiri-pass' ? 'The whole mountain pass, all to yourself' : 'The proving grounds, all to yourself', () => this.h.freeRun(), true],
       ['pursuit', 'Pursuit', 'Police, roadblocks and spike strips', () => {
         this.h.settings.raceType = 'pursuit';
         this.h.save();

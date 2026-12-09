@@ -20,6 +20,15 @@ export class MiniMap {
   private zoom = 1.3; // px per metre
   private line: RacingLine | null = null;
   colourSafe = false;
+  /** 7D: the city's street map under the circuit (Tokyo), its bounds in metres */
+  private bg: { img: HTMLImageElement; x0: number; z0: number; x1: number; z1: number } | null = null;
+  /** 7D: free roam: no circuit, no finish line */
+  roam = false;
+  /** 7D: the waypoint set on the city map */
+  waypoint: { x: number; z: number } | null = null;
+  setBackground(img: HTMLImageElement, b: { x0: number; z0: number; x1: number; z1: number }): void {
+    this.bg = { img, ...b };
+  }
 
   constructor(private canvas: HTMLCanvasElement, private world: WorldData) {
     canvas.width = canvas.height = SIZE;
@@ -78,21 +87,50 @@ export class MiniMap {
     };
     g.setTransform(k * cs, k * sn, -k * sn, k * cs, c - (x * cs - z * sn) * k, oy - (x * sn + z * cs) * k);
     g.lineJoin = 'round';
-    g.fillStyle = 'rgba(244,241,234,0.12)';
-    g.fill(this.extras);
-    g.strokeStyle = 'rgba(4,8,10,0.9)';
-    g.lineWidth = 22 / k;
-    g.stroke(this.road);
-    g.strokeStyle = 'rgba(232,240,240,0.88)';
-    g.lineWidth = 13 / k;
-    g.stroke(this.road);
-    g.strokeStyle = 'rgba(79,209,217,0.95)';
-    g.lineWidth = 3.2 / k;
-    g.stroke(this.lineP);
+    const bg = this.bg;
+    if (bg && bg.img.complete && bg.img.naturalWidth) {
+      // 7D: the streets of the city under everything
+      g.globalAlpha = 0.95;
+      g.drawImage(bg.img, bg.x0, bg.z0, bg.x1 - bg.x0, bg.z1 - bg.z0);
+      g.globalAlpha = 1;
+    } else {
+      g.fillStyle = 'rgba(244,241,234,0.12)';
+      g.fill(this.extras);
+    }
+    if (!this.roam) {
+      if (!bg) {
+        g.strokeStyle = 'rgba(4,8,10,0.9)';
+        g.lineWidth = 22 / k;
+        g.stroke(this.road);
+        g.strokeStyle = 'rgba(232,240,240,0.88)';
+        g.lineWidth = 13 / k;
+        g.stroke(this.road);
+      }
+      g.strokeStyle = 'rgba(79,209,217,0.95)';
+      g.lineWidth = (bg ? 5 : 3.2) / k;
+      g.stroke(bg ? this.road : this.lineP);
+    } else {
+      g.strokeStyle = 'rgba(79,209,217,0.45)';
+      g.lineWidth = 3 / k;
+      g.stroke(this.road);
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
+    // 7D: the waypoint (clamped to the edge when it's off the map, so it points the way)
+    if (this.waypoint) {
+      let [wx, wy] = P(this.waypoint.x, this.waypoint.z);
+      const r = SIZE / 2 - 34;
+      const dx = wx - c;
+      const dy = wy - c;
+      const d = Math.hypot(dx, dy);
+      if (d > r) {
+        wx = c + (dx / d) * r;
+        wy = c + (dy / d) * r;
+      }
+      pinMark(g, wx, wy);
+    }
     // finish line: a chequered bar across the track
     const st = this.world.samples[this.world.startIndex];
-    {
+    if (!this.roam) {
       const [ax, ay] = P(st.x + st.nx * 14, st.z + st.nz * 14);
       const [bx, by] = P(st.x - st.nx * 14, st.z - st.nz * 14);
       g.lineCap = 'butt';
@@ -295,4 +333,19 @@ function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number,
   g.arcTo(x, y + h, x, y, r);
   g.arcTo(x, y, x + w, y, r);
   g.closePath();
+}
+
+/** 7D: the waypoint pin (yellow) with its point at (x, y) */
+function pinMark(g: CanvasRenderingContext2D, x: number, y: number): void {
+  const s = 1.6;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.bezierCurveTo(x - 4 * s, y - 8 * s, x - 9 * s, y - 12 * s, x - 9 * s, y - 18 * s);
+  g.arc(x, y - 18 * s, 9 * s, Math.PI, 0);
+  g.bezierCurveTo(x + 9 * s, y - 12 * s, x + 4 * s, y - 8 * s, x, y);
+  g.fillStyle = '#ffd34d';
+  g.fill();
+  g.lineWidth = 3;
+  g.strokeStyle = '#0a0b0e';
+  g.stroke();
 }
