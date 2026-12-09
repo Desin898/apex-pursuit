@@ -3,14 +3,17 @@
 // Pages slide and fade between each other; each page owns a Nav for mouse / keyboard /
 // DualShock 4 focus. main.ts owns the game; it hands this class a small set of callbacks.
 // ─────────────────────────────────────────────────────────────────────────────
+import { Color } from 'three';
 import { VENUES } from '../world/venues';
 import { fitLaps, joinText, lapChoices, pursuitPacing } from '../game/pacing';
 import { PAINTS } from '../config';
 import { Settings } from '../core/Settings';
 import { formatLap } from '../game/LapTimer';
 import { Actions, DeviceKind, glyph } from '../input/InputManager';
-import { CALIPER_COLOURS, CAR_MODELS, EDITIONS, editionById, modelOf, FINISHES, Loadout, lookOf, RIM_COLOURS, statsOf, UNDERGLOW_COLOURS } from '../vehicle/Cars';
-import { artUrl } from './art';
+import { CALIPER_COLOURS, CAR_MODELS, EDITIONS, editionById, modelOf, FINISHES, Loadout, lookOf, perfOf, PRINTS, rarityOf, RIM_COLOURS, statsOf, STYLE_COLOURS, STYLES, UNDERGLOW_COLOURS } from '../vehicle/Cars';
+import { artUrl, assetUrl } from './art';
+import { Hub, HUB_ICONS, HubTab, Tile } from './Hub';
+import { MODE_BLURB, MODE_NAMES, ModeKind } from '../game/Modes';
 import { Nav } from './Nav';
 import { MusicMenu } from './MusicMenu';
 
@@ -33,8 +36,13 @@ export interface ScreenHooks {
   lookChanged(): void;
   race(): void;
   freeRun(): void;
+  /** 8B: free roam straight into photo mode (drone: with the panel tucked away) */
+  photo(drone: boolean): void;
   online(): void;
   openSettings(): void;
+  /** 8C: turn the showroom shot by hand; read or set the turntable */
+  garageOrbit?(d: number): void;
+  garageSpin?(on?: boolean): boolean;
   onlineInfo(): { status: string; players: number; host: boolean };
   /** 4D: the venue loaded now, and switching (reloads the world) */
   venueId(): string;
@@ -58,6 +66,8 @@ export interface ScreenHooks {
     place: number; field: number; time: number; best: number; earned: number; laps: number; over: boolean; bounty?: number; bountyLog?: [string, number][];
     /** 5B: a route race's distance (replaces "N laps") */
     dist?: string;
+    /** 8D: drift zone, time attack, speed traps, elimination */
+    mode8?: { kind: string; name: string; medal: 'gold' | 'silver' | 'bronze' | null; value: string; label: string; traps: number[]; out?: number };
     /** 5B: a touge battle's outcome */
     touge?: { winner: 'you' | 'rival' | 'draw'; score: [number, number]; rival: string; rounds: string[] };
   };
@@ -83,6 +93,9 @@ const ICONS: Record<string, string> = {
 };
 const CHEV = '<svg viewBox="0 0 24 24" width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M9 5l7 7-7 7"/></svg>';
 
+/** 8B: Forza's class colours (D … X) for the performance badge */
+const CLASS_COLOURS: Record<string, string> = { D: '#3fd0ff', C: '#ffd23a', B: '#ff8c2e', A: '#ff4a4a', S1: '#b05cff', S2: '#3d6cff', X: '#4cd964' };
+
 const TIPS = [
   '<b>Drift to refill nitrous.</b> Holding a slide tops the tank up faster than driving straight.',
   '<b>Tuck in behind a rival</b> on the straights: the slipstream cuts your drag by up to a third.',
@@ -91,6 +104,8 @@ const TIPS = [
   '<b>Online, the host runs the AI.</b> Each new friend who joins sends everyone back to the grid.',
   '<b>Change editions in the Garage.</b> Sport grips harder, Nitro carries a bigger tank, Pursuit shrugs off contact.',
 ];
+
+const TIPS_PLAIN = TIPS.map((t) => t.replace(/<[^>]+>/g, ''));
 
 /** 4.5: a model's name for the cards, with its maker for imported cars ("Maker Model"). */
 function fullName(editionId: string): string {
@@ -135,16 +150,16 @@ export class Screens {
     this.buildCars();
     $('cars-garage').addEventListener('click', () => {
       this.chooseEdition(false);
-      this.show('garage');
+      this.openGarage();
     });
     $('cars-choose').addEventListener('click', () => {
       this.chooseEdition(true);
       this.show('home', true);
     });
-    $('garage-done').addEventListener('click', () => this.show('cars', true));
+    $('garage-done').addEventListener('click', () => this.show(this.gxFrom, true));
     $('garage-reset').addEventListener('click', () => {
       const l = this.h.settings.loadout;
-      Object.assign(l, { paint: null, customColor: null, finish: null, rim: null, caliper: null, underglow: null });
+      Object.assign(l, { paint: null, customColor: null, finish: null, rim: null, caliper: null, underglow: null, sat: null, refl: null, style: null, styleColor: null, print: null });
       this.saveLook();
       this.buildGarage();
     });
@@ -164,6 +179,9 @@ export class Screens {
       this.h.sound('accept');
       this.h.home();
     });
+    const home = this.navs.home!;
+    home.onPrev = () => this.hub.step(-1);
+    home.onNext = () => this.hub.step(1);
     const cars = this.navs.cars!;
     cars.onPrev = () => this.slide(-1);
     cars.onNext = () => this.slide(1);
@@ -266,7 +284,7 @@ export class Screens {
           id === 'cars'
             ? (this.track().children[this.carIndex] as HTMLElement)
             : id === 'home'
-              ? (back && nav.focused) || ($('home-menu').firstElementChild as HTMLElement)
+              ? (back && nav.focused && nav.focused.isConnected && nav.focused) || ($('home-menu').querySelector('.tile:not(.locked)') as HTMLElement)
               : id === 'event'
                 ? $('event-start')
                 : id === 'results'
@@ -282,7 +300,7 @@ export class Screens {
 
   back(): void {
     this.h.sound('back');
-    if (this.current === 'garage') this.show('cars', true);
+    if (this.current === 'garage') this.show(this.gxFrom, true);
     else if (this.current === 'cars' || this.current === 'event' || this.current === 'music') this.show('home', true);
     else if (this.current === 'results') this.h.home();
   }
@@ -320,7 +338,9 @@ export class Screens {
     const move = k === 'keyboard' ? '↑ ↓ ← →' : 'D-pad';
     const sel = `<span><kbd>${glyph(k, 'accept')}</kbd>Select</span>`;
     const back = `<span><kbd>${glyph(k, 'back')}</kbd>Back</span>`;
-    $('home-prompts').innerHTML = `<span><kbd>${move}</kbd>Move</span>${sel}`;
+    $('home-prompts').innerHTML = `<span><kbd>${glyph(k, 'shiftDown')}</kbd><kbd>${glyph(k, 'shiftUp')}</kbd>Section</span><span><kbd>${move}</kbd>Move</span>${sel}`;
+    $('hub-lb').textContent = glyph(k, 'shiftDown');
+    $('hub-rb').textContent = glyph(k, 'shiftUp');
     $('cars-prompts').innerHTML = `<span><kbd>${glyph(k, 'shiftDown')}</kbd><kbd>${glyph(k, 'shiftUp')}</kbd>Change car</span>${sel}${back}`;
     $('garage-prompts').innerHTML = `<span><kbd>${move}</kbd>Move</span>${sel}${back}`;
     $('event-prompts').innerHTML = `<span><kbd>${move}</kbd>Move</span>${sel}${back}`;
@@ -390,6 +410,10 @@ export class Screens {
       ['type-pursuit', 'Pursuit race', s.raceType === 'pursuit', true, () => (s.raceType = 'pursuit')],
       ['type-sprint', 'Sprint', s.raceType === 'sprint', routes.length > 0, () => (s.raceType = 'sprint'), routes.length ? undefined : 'Mountain'],
       ['type-touge', 'Touge 1v1', s.raceType === 'touge', routes.length > 0, () => (s.raceType = 'touge'), routes.length ? undefined : 'Mountain'],
+      ['type-drift', 'Drift zone', s.raceType === 'drift', true, () => (s.raceType = 'drift')],
+      ['type-time', 'Time attack', s.raceType === 'time', true, () => (s.raceType = 'time')],
+      ['type-elim', 'Elimination', s.raceType === 'elim', true, () => (s.raceType = 'elim')],
+      ['type-traps', 'Speed traps', s.raceType === 'traps', true, () => (s.raceType = 'traps')],
     ]);
     if (onRoute && routes.length) row('Route', routes.map((r): Item => [`route-${r.id}`, `${r.name.replace(/^Hanagiri /, '')} · ${(r.len / 1000).toFixed(1)} km`, route === r, true, () => (s.route = r.id)]));
     else {
@@ -431,7 +455,7 @@ export class Screens {
     $('event-duration').innerHTML = `${Math.max(1, Math.round((avgRun * runs) / 60))}<small>min</small>`;
     const wxLabel = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow', random: 'Random weather' }[s.weather];
     $('event-title').textContent = this.h.eventName();
-    const kindLabel = s.raceType === 'pursuit' ? 'Pursuit race' : s.raceType === 'sprint' ? 'Sprint' : s.raceType === 'touge' ? 'Touge 1v1' : 'Circuit race';
+    const kindLabel = s.raceType === 'pursuit' ? 'Pursuit race' : s.raceType === 'sprint' ? 'Sprint' : s.raceType === 'touge' ? 'Touge 1v1' : s.raceType in MODE_NAMES ? MODE_NAMES[s.raceType as ModeKind] : 'Circuit race';
     const dist = onRoute && route ? route.name.replace(/^Hanagiri /, '') : `${s.laps} laps`;
     $('event-mode').textContent = `${kindLabel} · ${dist} · ${wxLabel} · ${s.timeOfDay === 'night' ? 'Night' : s.timeOfDay === 'dynamic' ? 'Dusk to night' : 'Dusk'}`;
     const pace = pursuitPacing(t.length, s.laps);
@@ -444,6 +468,8 @@ export class Screens {
           ? 'One on one, two rounds, roles swap · lead: pull 150 m clear · chase: get past · close at the line: a draw'
           : s.raceType === 'sprint' && route
             ? `Point to point · ${route.blurb}`
+            : s.raceType in MODE_BLURB
+              ? MODE_BLURB[s.raceType as ModeKind]
             : (VENUES.find((v) => v.id === this.h.venueId())?.blurb ?? 'Apex test circuit · clockwise');
     this.drawTrack();
     this.renderBoard($('event-grid'), this.h.gridRows(), false);
@@ -552,6 +578,11 @@ export class Screens {
     const info = this.h.resultInfo();
     const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
     const tg = info.touge;
+    const m8 = info.mode8;
+    if (m8) {
+      const medal = m8.medal ? `${m8.medal[0].toUpperCase()}${m8.medal.slice(1)} medal` : 'No medal';
+      $('results-title').textContent = m8.kind === 'elim' ? (info.place === 1 ? 'Last car standing' : m8.out ? `Eliminated on lap ${m8.out}` : `You finished ${ord(info.place)}`) : `${m8.name}: ${medal}`;
+    } else
     $('results-title').textContent = tg ? (tg.winner === 'you' ? `Touge won ${tg.score[0]}–${tg.score[1]}` : tg.winner === 'rival' ? `Touge lost ${tg.score[0]}–${tg.score[1]}` : `Touge drawn ${tg.score[0]}–${tg.score[1]}`) : `You finished ${ord(info.place)}`;
     $('results-sub').textContent = `${this.h.eventName()} · ${VENUES.find((v) => v.id === this.h.venueId())?.name ?? 'Proving Grounds'} · ${info.dist ?? `${info.laps} laps`} · ${tg ? `vs ${tg.rival}` : `${info.field} cars`}`;
     const next = this.h.nextEventName();
@@ -568,7 +599,12 @@ export class Screens {
       const sec = t - m * 60;
       return `${m}:${sec < 10 ? '0' : ''}${sec.toFixed(2)}`;
     };
+    const medalCard = m8 && m8.kind !== 'elim'
+      ? `<div class="stat-card"><span class="label">${esc(m8.label)}</span><b class="num" style="color:${m8.medal === 'gold' ? '#ffcf3a' : m8.medal === 'silver' ? '#cfd8dc' : m8.medal === 'bronze' ? '#e0955a' : 'var(--ink)'}">${m8.value || (info.best > 0 ? formatLap(info.best) : '—')}</b></div>` +
+        (m8.kind === 'traps' ? `<div class="stat-card bounty"><span class="label">Each trap</span><small>${m8.traps.map((v, i) => `Trap ${i + 1}: ${v ? `${v} km/h` : 'missed'}`).join(' · ')}</small></div>` : '')
+      : '';
     $('results-earned').innerHTML =
+      medalCard +
       (tg
         ? `<div class="stat-card"><span class="label">Rounds</span><b class="num">${tg.score[0]} – ${tg.score[1]}</b></div>` +
           `<div class="stat-card bounty"><span class="label">Round by round</span><small>${tg.rounds.map((r) => esc(r)).join('<br>')}</small></div>`
@@ -588,44 +624,162 @@ export class Screens {
     $('home-hero').style.backgroundPosition = tall ? 'center top' : 'center right';
   }
 
-  // ── home ───────────────────────────────────────────────────────────────
+  // ── home: the tile board (8B) ───────────────────────────────────────────
+  private hub!: Hub;
   private buildHome(): void {
-    const items: [string, string, string, () => void, boolean][] = [
-      ['race', 'Race', this.h.routes().length ? 'Circuit, sprint or touge 1v1' : 'Circuit race against 7 rivals', () => {
-        // 5B: keep a sprint or touge chosen on the event card; only Pursuit switches back to a circuit race
-        if (this.h.settings.raceType === 'pursuit') this.h.settings.raceType = 'clean';
-        this.h.save();
-        this.h.race();
-      }, true],
-      this.h.venueId() === 'tokyo'
-        ? ['free', 'Free roam', 'Shibuya, Shinjuku and Minato: drive anywhere, set waypoints on the map (G)', () => this.h.freeRun(), true]
-        : ['free', 'Free run', this.h.venueId() === 'hanagiri-pass' ? 'The whole mountain pass, all to yourself' : 'The proving grounds, all to yourself', () => this.h.freeRun(), true],
-      ['pursuit', 'Pursuit', 'Police, roadblocks and spike strips', () => {
-        this.h.settings.raceType = 'pursuit';
-        this.h.save();
-        this.show('event');
-      }, true],
-      ['online', 'Online with friends', 'Up to 4 players, AI fills the grid', () => this.h.online(), true],
-      ['garage', 'Garage', 'Choose your edition and livery', () => this.show('cars'), true],
-      ['music', 'Music', 'Your tracks, the rotation and the volume', () => this.show('music'), true],
-      ['settings', 'Settings', 'Controller, rumble, graphics, sound', () => this.h.openSettings(), true],
+    const h = this.h;
+    const s = h.settings;
+    const here = h.venueId();
+    const tokyoMap = assetUrl('tokyo-map');
+    const venueArt: Record<string, string> = { 'proving-grounds': artUrl('load-1'), 'hanagiri-pass': artUrl('load-2'), tokyo: tokyoMap };
+    const raceAs = (t: Settings['raceType']) => () => {
+      s.raceType = t;
+      h.save();
+      this.show('event');
+    };
+    const routes = () => h.routes();
+    const carArt = (id: string) => {
+      const i = EDITIONS.findIndex((e) => e.id === id);
+      return h.cardImages()[i] || artUrl('hero-16x9');
+    };
+    const nextUnlock = () => EDITIONS.filter((e) => e.unlock > s.speedPoints).sort((a, b) => a.unlock - b.unlock)[0];
+    const owned = () => EDITIONS.filter((e) => e.unlock <= s.speedPoints).length;
+    const tabs: HubTab[] = [
+      {
+        id: 'home',
+        name: 'Home',
+        tiles: () => {
+          const tokyo = here === 'tokyo';
+          const venue = VENUES.find((v) => v.id === here);
+          const t: Tile[] = [
+            { id: 'roam', title: tokyo ? 'World map' : 'Free roam', sub: tokyo ? 'Drive Shibuya, Shinjuku and Minato. Set waypoints on the map (G).' : `${venue?.name ?? 'The venue'}, all to yourself`, at: [1, 1, 2, 2], tone: 'sky', icon: 'map', art: tokyo ? tokyoMap : here === 'hanagiri-pass' ? venueArt[here] : artUrl('hero-16x9'), act: () => h.freeRun() },
+            { id: 'quick', title: 'Quick race', sub: `${venue?.name ?? ''} · ${s.laps} laps · 7 rivals`, at: [3, 1, 2, 1], tone: 'teal', icon: 'flag', art: artUrl('load-1'), act: raceAs('clean') },
+            tokyo
+              ? { id: 'spot', title: 'Hanagiri Pass', sub: 'Touge battles and sprints on a 10 km mountain road at night', at: [5, 1, 2, 2], tone: 'rose', icon: 'mountain', art: artUrl('load-2'), badge: 'Venue', act: () => h.switchVenue('hanagiri-pass') }
+              : { id: 'spot', title: 'Tokyo', sub: 'New: free roam through real Tokyo, built from PLATEAU city models', at: [5, 1, 2, 2], tone: 'rose', icon: 'city', art: tokyoMap, badge: 'New', act: () => h.switchVenue('tokyo') },
+            { id: 'champ', title: 'Race types', sub: 'Circuit, sprint, touge, pursuit and more', at: [3, 2, 1, 1], tone: 'amber', icon: 'trophy', act: () => this.hub.setTab(1, true) },
+            { id: 'online', title: 'Online', sub: 'Up to 4 friends, AI fills the grid', at: [4, 2, 1, 1], tone: 'violet', icon: 'users', act: () => h.online() },
+            { id: 'settings', title: 'Settings', at: [1, 3, 1, 1], tone: 'ink', icon: 'gear', act: () => h.openSettings() },
+            { id: 'music', title: 'Music', at: [2, 3, 1, 1], tone: 'lime', icon: 'music', act: () => this.show('music') },
+            { id: 'garage', title: 'Garage', sub: 'Paint, livery, wheels', at: [3, 3, 1, 1], tone: 'amber', icon: 'garage', act: () => this.openGarage() },
+            { id: 'drift', title: 'Drift zone', at: [4, 3, 1, 1], tone: 'rose', icon: 'drift', act: raceAs('drift') },
+            { id: 'photo', title: 'Photo mode', at: [5, 3, 1, 1], tone: 'sky', icon: 'camera', act: () => h.photo(false) },
+            { id: 'drone', title: 'Drone mode', at: [6, 3, 1, 1], tone: 'teal', icon: 'drone', act: () => h.photo(true) },
+          ];
+          return t;
+        },
+      },
+      {
+        id: 'race',
+        name: 'Race',
+        tiles: () => {
+          const rt = routes();
+          const mtn = rt.length > 0;
+          return [
+            { id: 'r-circuit', title: 'Circuit race', sub: '7 rivals, laps of the circuit', at: [1, 1, 2, 2], tone: 'teal', icon: 'flag', art: artUrl('load-1'), act: raceAs('clean') },
+            { id: 'r-pursuit', title: 'Pursuit', sub: 'Police, roadblocks and spike strips', at: [3, 1, 2, 1], tone: 'sky', icon: 'shield', art: artUrl('title'), act: raceAs('pursuit') },
+            { id: 'r-sprint', title: 'Sprint', sub: 'Point to point', at: [5, 1, 1, 1], tone: 'amber', icon: 'speed', locked: mtn ? undefined : 'Hanagiri Pass', act: raceAs('sprint') },
+            { id: 'r-touge', title: 'Touge 1v1', sub: 'Lead and chase', at: [6, 1, 1, 1], tone: 'rose', icon: 'mountain', locked: mtn ? undefined : 'Hanagiri Pass', act: raceAs('touge') },
+            { id: 'r-drift', title: 'Drift zone', sub: 'Score points sliding', at: [3, 2, 1, 1], tone: 'rose', icon: 'drift', act: raceAs('drift') },
+            { id: 'r-time', title: 'Time attack', sub: 'You against the clock', at: [4, 2, 1, 1], tone: 'lime', icon: 'timer', act: raceAs('time') },
+            { id: 'r-elim', title: 'Elimination', sub: 'Last car out each lap', at: [5, 2, 1, 1], tone: 'violet', icon: 'elim', act: raceAs('elim') },
+            { id: 'r-speed', title: 'Speed traps', sub: 'Fastest through the cameras', at: [6, 2, 1, 1], tone: 'amber', icon: 'gauge', act: raceAs('traps') },
+            ...VENUES.map(
+              (v, i): Tile => ({
+                id: `v-${v.id}`,
+                title: v.name,
+                sub: v.id === here ? 'You are here' : 'Switch venue (reloads)',
+                at: [1 + i * 2, 3, 2, 1],
+                tone: v.id === here ? 'teal' : 'ink',
+                icon: v.id === 'tokyo' ? 'city' : v.id === 'hanagiri-pass' ? 'mountain' : 'flag',
+                art: venueArt[v.id],
+                badge: v.id === here ? 'Here' : undefined,
+                locked: v.available ? undefined : 'Coming',
+                act: () => (v.id === here ? h.race() : h.switchVenue(v.id)),
+              }),
+            ),
+          ];
+        },
+      },
+      {
+        id: 'cars',
+        name: 'Cars',
+        tiles: () => {
+          const cur = s.loadout.edition;
+          const t: Tile[] = [
+            { id: 'c-change', title: 'Change car', sub: `${fullName(cur)} · ${editionById(cur).name}`, at: [1, 1, 2, 2], tone: 'amber', icon: 'car', art: carArt(cur), act: () => this.show('cars') },
+            { id: 'c-paint', title: 'Paint & livery', sub: 'Colour, stripes, prints, reflections', at: [3, 1, 2, 1], tone: 'rose', icon: 'paint', act: () => this.openGarage('exterior') },
+            { id: 'c-wheels', title: 'Wheels & brakes', at: [5, 1, 1, 1], tone: 'ink', icon: 'wheel', act: () => this.openGarage('wheels') },
+            { id: 'c-perf', title: 'Performance', value: `${perfOf(cur).cls} ${perfOf(cur).pi}`, at: [6, 1, 1, 1], tone: 'violet', icon: 'gauge', act: () => this.openGarage('performance') },
+            { id: 'c-lights', title: 'Underglow', at: [3, 2, 1, 1], tone: 'sky', icon: 'bolt', act: () => this.openGarage('lights') },
+            { id: 'c-line', title: 'Driving line', sub: 'Assists and settings', at: [4, 2, 1, 1], tone: 'teal', icon: 'speed', act: () => h.openSettings() },
+            { id: 'c-barn', title: 'Barn finds', sub: 'Hidden cars to find', at: [5, 2, 2, 1], tone: 'ink', icon: 'barn', locked: 'Later phase' },
+          ];
+          EDITIONS.slice(0, 6).forEach((e, i) => {
+            const locked = e.unlock > s.speedPoints;
+            t.push({
+              id: `c-ed-${e.id}`,
+              title: modelOf(e.id).name.endsWith(e.name) ? modelOf(e.id).name : `${modelOf(e.id).name} ${e.name}`,
+              sub: locked ? `${e.unlock.toLocaleString('en-US')} SP` : e.tagline,
+              at: [1 + i, 3, 1, 1],
+              tone: e.id === cur ? 'teal' : 'ink',
+              icon: 'car',
+              art: carArt(e.id),
+              badge: e.id === cur ? 'In use' : undefined,
+              locked: locked ? `${e.unlock.toLocaleString('en-US')} SP` : undefined,
+              act: () => {
+                this.pickEdition(e.id);
+                this.hub.render(`c-ed-${e.id}`);
+              },
+            });
+          });
+          return t;
+        },
+      },
+      {
+        id: 'online',
+        name: 'Online',
+        tiles: () => {
+          const net = h.onlineInfo();
+          const live = net.status === 'online';
+          return [
+            { id: 'o-play', title: 'Online with friends', sub: 'Host a room or join with a link. Up to 4 players; AI fills the rest of the grid.', at: [1, 1, 3, 2], tone: 'violet', icon: 'users', art: artUrl('hero-16x9'), badge: live ? `${net.players} online` : undefined, act: () => h.online() },
+            { id: 'o-status', title: live ? (net.host ? 'You are hosting' : 'Connected') : 'Offline', sub: live ? `${net.players} in the room` : 'Not in a room', at: [4, 1, 1, 1], tone: live ? 'lime' : 'ink', icon: 'globe', act: () => h.online() },
+            { id: 'o-roam', title: 'Online free roam', sub: 'Drive Tokyo together', at: [5, 1, 2, 1], tone: 'sky', icon: 'city', locked: 'Later phase' },
+            { id: 'o-name', title: s.name, sub: 'Your driver name (click to change)', at: [4, 2, 3, 1], tone: 'teal', icon: 'user', act: () => $('home-driver').click() },
+            { id: 'o-touge', title: 'Touge with a friend', sub: 'Hanagiri Pass, lead and chase', at: [1, 3, 2, 1], tone: 'rose', icon: 'mountain', locked: routes().length ? undefined : 'Hanagiri Pass', act: () => h.online() },
+            { id: 'o-pursuit', title: 'Pursuit with friends', sub: 'Run from the police together', at: [3, 3, 2, 1], tone: 'sky', icon: 'shield', act: () => h.online() },
+            { id: 'o-settings', title: 'Controls & sound', at: [5, 3, 2, 1], tone: 'ink', icon: 'gear', act: () => h.openSettings() },
+          ];
+        },
+      },
+      {
+        id: 'progress',
+        name: 'Progress',
+        tiles: () => {
+          const nu = nextUnlock();
+          const prevU = EDITIONS.filter((e) => e.unlock <= s.speedPoints).reduce((m, e) => Math.max(m, e.unlock), 0);
+          return [
+            { id: 'p-sp', title: 'Speed points', sub: 'Earned in every race: place, clean laps, drifts, bounties', value: Math.floor(s.speedPoints).toLocaleString('en-US'), at: [1, 1, 2, 2], tone: 'amber', icon: 'bolt', act: () => h.race() },
+            { id: 'p-next', title: nu ? `Next: ${modelOf(nu.id).name} ${nu.name}` : 'Every car unlocked', sub: nu ? `${Math.max(0, nu.unlock - s.speedPoints).toLocaleString('en-US')} SP to go` : 'Nothing left to unlock', at: [3, 1, 2, 1], tone: 'violet', icon: 'key', art: nu ? carArt(nu.id) : undefined, bar: nu ? (s.speedPoints - prevU) / Math.max(1, nu.unlock - prevU) : 1, act: () => this.show('cars') },
+            { id: 'p-best', title: 'Best lap', value: formatLap(s.bestLap), at: [5, 1, 1, 1], tone: 'teal', icon: 'timer', act: () => h.race() },
+            { id: 'p-cars', title: 'Cars owned', value: `${owned()} / ${EDITIONS.length}`, at: [6, 1, 1, 1], tone: 'sky', icon: 'car', bar: owned() / EDITIONS.length, act: () => this.show('cars') },
+            { id: 'p-class', title: 'Your car', value: `${perfOf(s.loadout.edition).cls} ${perfOf(s.loadout.edition).pi}`, at: [3, 2, 1, 1], tone: 'rose', icon: 'gauge', act: () => this.openGarage('performance') },
+            { id: 'p-stats', title: 'Game stats', at: [4, 2, 1, 1], tone: 'lime', icon: 'chart', act: () => this.openGarage('stats') },
+            { id: 'p-venues', title: 'Venues', value: `${VENUES.filter((v) => v.available).length}`, at: [5, 2, 2, 1], tone: 'ink', icon: 'globe', act: () => this.hub.setTab(1, true) },
+            { id: 'p-tips', title: 'How to earn more', sub: TIPS_PLAIN[Math.floor(Date.now() / 60000) % TIPS_PLAIN.length], at: [1, 3, 6, 1], tone: 'teal', icon: 'star', act: () => h.race() },
+          ];
+        },
+      },
     ];
-    const menu = $('home-menu');
-    menu.innerHTML = '';
-    for (const [icon, title, sub, act, on] of items) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'menu-item';
-      b.dataset.nav = '';
-      if (!on) b.setAttribute('aria-disabled', 'true');
-      b.innerHTML = `<span class="ico"><svg viewBox="0 0 24 24">${ICONS[icon]}</svg></span><span><b>${title}</b><small>${sub}</small></span>${on ? `<span class="go">${CHEV}</span>` : '<span class="soon">Phase 3C</span>'}`;
-      b.addEventListener('click', () => {
-        if (!on) return;
-        this.h.sound('accept');
-        act();
-      });
-      menu.appendChild(b);
-    }
+    this.hub = new Hub($('hub-tabs'), $('home-menu'), tabs);
+    this.hub.onSound = (k) => this.h.sound(k);
+    this.hub.onRender = (el) => {
+      if (this.current === 'home') requestAnimationFrame(() => this.navs.home?.reset(el));
+    };
+    $('hub-lb').addEventListener('click', () => this.hub.step(-1));
+    $('hub-rb').addEventListener('click', () => this.hub.step(1));
+    this.hub.render();
     // driver name: click to edit
     $('home-driver').addEventListener('click', () => {
       const b = $('home-name');
@@ -635,7 +789,7 @@ export class Screens {
       input.maxLength = 14;
       input.id = 'home-name-input';
       input.value = this.h.settings.name;
-      input.style.cssText = 'font:inherit;color:inherit;background:transparent;border:0;border-bottom:1.5px solid var(--accent);width:150px;padding:0;outline:none;-webkit-user-select:text;user-select:text';
+      input.style.cssText = 'font:inherit;color:inherit;background:transparent;border:0;border-bottom:1.5px solid var(--accent);width:120px;padding:0;outline:none;-webkit-user-select:text;user-select:text';
       b.textContent = '';
       b.appendChild(input);
       input.focus();
@@ -659,16 +813,33 @@ export class Screens {
     const net = this.h.onlineInfo();
     const key = [s.name, s.speedPoints, s.bestLap, net.status, net.players, s.loadout.edition, s.loadout.paint, s.loadout.customColor].join('|');
     if (!force && key === this.profileCache) return;
+    const first = this.profileCache === '';
     this.profileCache = key;
     if (!$('home-name').querySelector('input')) $('home-name').textContent = s.name;
+    $('hub-av').textContent = (s.name.trim()[0] ?? 'D').toUpperCase();
     $('home-sp').textContent = Math.floor(s.speedPoints).toLocaleString('en-US');
     $('home-best').textContent = formatLap(s.bestLap);
     const live = net.status === 'online';
     $('home-net').innerHTML = `<i class="dot${live ? ' live' : ''}"></i>${live ? `${net.players} online${net.host ? ' · host' : ''}` : net.status === 'connecting' ? 'Connecting' : 'Offline'}`;
     const e = editionById(s.loadout.edition);
-    const look = lookOf(s.loadout);
-    const paintName = s.loadout.customColor !== null ? 'Custom' : s.loadout.paint === null && e.color !== undefined ? 'Factory colour' : PAINTS[look.paintIndex].name;
-    $('home-car').innerHTML = `<i style="background:${hex(look.color)}"></i><span>${esc(modelOf(e.id).name)} · ${esc(e.name)} · ${esc(paintName)}</span>`;
+    const p = perfOf(e.id);
+    const pi = $('hub-pi');
+    pi.style.setProperty('--pi', CLASS_COLOURS[p.cls] ?? '#ffb020');
+    pi.innerHTML = `<b>${p.cls}</b><span>${p.pi}</span>`;
+    $('hub-carname').textContent = `${fullName(e.id)} · ${e.name}`;
+    // numbers on the tiles (not on the first fill: the grid was just built)
+    if (!first && !force && this.hub && this.hub.tabId !== 'home' && this.hub.tabId !== 'race') this.hub.render(this.navs.home?.focused?.dataset.tile ?? null);
+  }
+
+  /** 8B: pick an edition from a tile (if it's unlocked) */
+  private pickEdition(id: string): void {
+    const e = editionById(id);
+    if (e.unlock > this.h.settings.speedPoints) return;
+    const l = this.h.settings.loadout;
+    if (l.edition === id) return;
+    Object.assign(l, { edition: id, paint: null, customColor: null, finish: null, rim: null, caliper: null, underglow: null, sat: null, refl: null, style: null, styleColor: null, print: null });
+    this.saveLook();
+    this.refreshHome(true);
   }
 
   // ── car select ─────────────────────────────────────────────────────────
@@ -775,7 +946,7 @@ export class Screens {
     const l = this.h.settings.loadout;
     if (l.edition !== e.id) {
       // a different edition comes in its own livery
-      Object.assign(l, { edition: e.id, paint: null, customColor: null, finish: null, rim: null, caliper: null, underglow: null });
+      Object.assign(l, { edition: e.id, paint: null, customColor: null, finish: null, rim: null, caliper: null, underglow: null, sat: null, refl: null, style: null, styleColor: null, print: null });
       this.saveLook();
     }
     if (announce) this.h.sound('accept');
@@ -788,20 +959,175 @@ export class Screens {
     this.profileCache = '';
   }
 
+  // ── garage (8C): sections on the left, the car in the middle, tuning on the right ──
+  private gxSection = 'exterior';
+  private gxWired = false;
+  /** open the garage on a section (exterior, wheels, lights, performance, stats, driver, help) */
+  private gxFrom: PageId = 'cars';
+  openGarage(section = 'exterior'): void {
+    this.gxSection = section;
+    this.gxFrom = this.current === 'home' ? 'home' : 'cars';
+    this.show('garage');
+  }
+
+  private wireGarage(): void {
+    if (this.gxWired) return;
+    this.gxWired = true;
+    const q = $('gx-search') as HTMLInputElement;
+    q.addEventListener('input', () => this.filterGarageNav(q.value));
+    q.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        const first = $('gx-navlist').querySelector<HTMLElement>('.gx-item:not([hidden])');
+        first?.click();
+        q.blur();
+      } else if (e.key === 'Escape') q.blur();
+    });
+    q.closest('label')!.setAttribute('data-nav', '');
+    q.closest('label')!.addEventListener('click', () => q.focus());
+    $('gx-random').addEventListener('click', () => {
+      this.randomLook();
+      this.h.sound('accept');
+    });
+    // turn the car by dragging across the showroom
+    const drag = $('gx-drag');
+    let down: number | null = null;
+    drag.addEventListener('pointerdown', (e) => {
+      down = e.clientX;
+      drag.setPointerCapture(e.pointerId);
+    });
+    drag.addEventListener('pointermove', (e) => {
+      if (down === null) return;
+      this.h.garageOrbit?.((e.clientX - down) * -0.008);
+      down = e.clientX;
+    });
+    drag.addEventListener('pointerup', () => (down = null));
+  }
+
+  private filterGarageNav(text: string): void {
+    const t = text.trim().toLowerCase();
+    $('gx-navlist').querySelectorAll<HTMLElement>('.gx-item').forEach((el) => {
+      el.hidden = !!t && !(el.dataset.words ?? '').includes(t);
+    });
+  }
+
+  private randomLook(): void {
+    const l = this.h.settings.loadout;
+    const r = (n: number) => Math.floor(Math.random() * n);
+    const hsl = (h: number, s: number, v: number) => {
+      const c = new Color().setHSL(h, s, v);
+      return c.getHex();
+    };
+    l.customColor = Math.random() < 0.7 ? hsl(Math.random(), 0.55 + Math.random() * 0.4, 0.28 + Math.random() * 0.34) : null;
+    if (l.customColor === null) l.paint = r(PAINTS.length);
+    l.finish = FINISHES[r(FINISHES.length)].id;
+    l.style = Math.random() < 0.75 ? 1 + r(STYLES.length - 1) : 0;
+    l.styleColor = STYLE_COLOURS[r(STYLE_COLOURS.length)];
+    l.print = Math.random() < 0.5 ? r(PRINTS.length) : 0;
+    l.rim = RIM_COLOURS[r(RIM_COLOURS.length)];
+    l.caliper = CALIPER_COLOURS[r(CALIPER_COLOURS.length)];
+    l.sat = 1;
+    l.refl = 0.8 + Math.random() * 0.6;
+    this.saveLook();
+    this.buildGarage();
+  }
+
   private buildGarage(): void {
+    this.wireGarage();
     const l: Loadout = this.h.settings.loadout;
+    const s = this.h.settings;
     const e = editionById(l.edition);
     const look = lookOf(l);
-    $('garage-edition').textContent = `${fullName(e.id)} · ${e.name}`;
+    const rar = rarityOf(e.id);
+    $('garage-edition').textContent = fullName(e.id);
+    $('gx-ed').textContent = `${e.name} edition · Nr. ${e.number} · ${perfOf(e.id).cls} ${perfOf(e.id).pi}`;
+    const rb = $('gx-rarity');
+    rb.textContent = rar.name;
+    rb.style.setProperty('--rar', rar.tone);
+    $('gx-sp').textContent = Math.floor(s.speedPoints).toLocaleString('en-US');
+    $('gx-owned').textContent = `${EDITIONS.filter((x) => x.unlock <= s.speedPoints).length}/${EDITIONS.length}`;
+
+    // left: the sections, and the rail on the right (the same sections as icons)
+    type Sec = [id: string, label: string, icon: string, words: string, act?: () => void];
+    const secs: Sec[] = [
+      ['exterior', 'Exterior', 'paint', 'exterior paint colour livery style stripe print saturation reflection material metallic matte pearl gloss'],
+      ['wheels', 'Wheels & brakes', 'wheel', 'wheels rims brakes calipers'],
+      ['lights', 'Lights', 'bolt', 'lights underglow neon'],
+      ['performance', 'Performance', 'gauge', 'performance stats class pi acceleration speed handling'],
+      ['shop', 'Change car', 'car', 'shop buy change car editions', () => this.show('cars')],
+      ['driver', 'Driver', 'user', 'driver character name profile'],
+      ['stats', 'Game stats', 'chart', 'game stats records best lap speed points'],
+      ['help', 'Help', 'star', 'help faq how controls'],
+      ['settings', 'Settings', 'gear', 'settings options controls graphics', () => this.h.openSettings()],
+    ];
+    const ico = (k: string) => `<svg viewBox="0 0 24 24">${HUB_ICONS[k] ?? ''}</svg>`;
+    const list = $('gx-navlist');
+    list.innerHTML = '';
+    const rail = $('gx-rail');
+    rail.innerHTML = '';
+    for (const [id, label, icon, words, act] of secs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'gx-item' + (id === this.gxSection ? ' on' : '');
+      b.dataset.nav = '';
+      b.dataset.key = `sec-${id}`;
+      b.dataset.words = `${label.toLowerCase()} ${words}`;
+      b.innerHTML = `${ico(icon)}<span>${label}</span>${act ? '<svg class="ext" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>' : ''}`;
+      b.addEventListener('click', () => {
+        if (act) return act();
+        this.gxSection = id;
+        this.h.sound('move');
+        this.buildGarage();
+      });
+      list.appendChild(b);
+      if (!act && id !== 'driver' && id !== 'help') {
+        const r = document.createElement('button');
+        r.type = 'button';
+        r.className = id === this.gxSection ? 'on' : '';
+        r.dataset.nav = '';
+        r.dataset.key = `rail-${id}`;
+        r.title = label;
+        r.setAttribute('aria-label', label);
+        r.innerHTML = ico(icon);
+        r.addEventListener('click', () => {
+          this.gxSection = id;
+          this.h.sound('move');
+          this.buildGarage();
+        });
+        rail.appendChild(r);
+      }
+    }
+    // a rail button to stop / start the turntable
+    const spin = document.createElement('button');
+    spin.type = 'button';
+    spin.dataset.nav = '';
+    spin.dataset.key = 'rail-spin';
+    const spinning = this.h.garageSpin?.() ?? true;
+    spin.className = spinning ? 'on' : '';
+    spin.title = spinning ? 'Stop the turntable' : 'Turn the car';
+    spin.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"/></svg>';
+    spin.addEventListener('click', () => {
+      this.h.garageSpin?.(!spinning);
+      this.buildGarage();
+    });
+    rail.appendChild(spin);
+    this.filterGarageNav(($('gx-search') as HTMLInputElement).value);
+    $('gx-section').textContent = secs.find((x) => x[0] === this.gxSection)?.[1] ?? 'Garage';
+
     const groups = $('garage-groups');
     const focusedKey = this.navs.garage?.focused?.dataset.key ?? null;
     groups.innerHTML = '';
-    const group = (title: string, value: string): HTMLElement => {
+    const sec = (title: string, value = ''): HTMLElement => {
       const g = document.createElement('div');
-      g.className = 'group';
-      g.innerHTML = `<div class="page-head"><span class="label">${title}</span><span class="label" style="color:var(--ink-2)">${esc(value)}</span></div><div class="row"></div>`;
+      g.className = 'gx-sec';
+      g.innerHTML = `<div class="hd"><span class="label">${title}</span><em>${esc(value)}</em></div>`;
       groups.appendChild(g);
-      return g.querySelector('.row') as HTMLElement;
+      return g;
+    };
+    const redo = () => {
+      this.saveLook();
+      this.h.sound('accept');
+      this.buildGarage();
     };
     const swatch = (row: HTMLElement, key: string, color: number | null, on: boolean, label: string, pick: () => void, cls = '') => {
       const b = document.createElement('button');
@@ -814,72 +1140,222 @@ export class Screens {
       if (color !== null) b.style.background = hex(color);
       b.addEventListener('click', () => {
         pick();
-        this.saveLook();
-        this.h.sound('accept');
-        this.buildGarage();
+        redo();
       });
       row.appendChild(b);
       return b;
     };
-
-    // 4.5: an imported car's edition can come in its own factory colour
-    const factory = l.customColor === null && l.paint === null && e.color !== undefined;
-    const paintName = l.customColor !== null ? 'Custom' : factory ? 'Factory colour' : PAINTS[look.paintIndex].name;
-    const paints = group('Paint', paintName);
-    if (e.color !== undefined) swatch(paints, 'paint-factory', e.color, factory, 'Factory colour', () => ((l.paint = null), (l.customColor = null)));
-    PAINTS.forEach((p, i) => swatch(paints, `paint-${i}`, p.color, l.customColor === null && !factory && look.paintIndex === i, p.name, () => ((l.paint = i), (l.customColor = null))));
-    // custom colour picker
-    const custom = document.createElement('label');
-    custom.className = `swatch custom${l.customColor !== null ? ' on' : ''}`;
-    custom.dataset.nav = '';
-    custom.dataset.key = 'paint-custom';
-    custom.title = 'Custom colour';
-    const picker = document.createElement('input');
-    picker.type = 'color';
-    picker.id = 'garage-custom-colour';
-    picker.value = hex(look.color);
-    picker.setAttribute('aria-label', 'Custom colour');
-    picker.addEventListener('input', () => {
-      l.customColor = parseInt(picker.value.slice(1), 16);
-      this.saveLook();
-    });
-    picker.addEventListener('change', () => {
-      this.h.sound('accept');
-      this.buildGarage();
-    });
-    custom.appendChild(picker);
-    paints.appendChild(custom);
-
-    const finishRow = group('Finish', FINISHES.find((f) => f.id === look.finish)!.name);
-    for (const f of FINISHES) {
+    const grid = (parent: HTMLElement) => {
+      const r = document.createElement('div');
+      r.className = 'gx-sw';
+      parent.appendChild(r);
+      return r;
+    };
+    /** a slider 0..max (shown as %), left / right step it */
+    const slider = (parent: HTMLElement, key: string, value: number, max: number, set: (v: number) => void) => {
+      const w = document.createElement('div');
+      w.className = 'gx-slider';
+      const inp = document.createElement('input');
+      inp.type = 'range';
+      inp.min = '0';
+      inp.max = String(Math.round(max * 100));
+      inp.step = '1';
+      inp.value = String(Math.round(value * 100));
+      inp.dataset.nav = '';
+      inp.dataset.adjust = '';
+      inp.dataset.key = key;
+      const out = document.createElement('b');
+      const paint = () => {
+        const p = (+inp.value / +inp.max) * 100;
+        inp.style.setProperty('--p', `${p}%`);
+        out.textContent = `${inp.value}%`;
+      };
+      paint();
+      inp.addEventListener('input', () => {
+        paint();
+        set(+inp.value / 100);
+        this.saveLook();
+      });
+      inp.addEventListener('adjust', (ev) => {
+        inp.value = String(Math.max(0, Math.min(+inp.max, +inp.value + (ev as CustomEvent<number>).detail * 5)));
+        paint();
+        set(+inp.value / 100);
+        this.saveLook();
+        this.h.sound('move');
+      });
+      w.append(inp, out);
+      parent.appendChild(w);
+    };
+    /** a dropdown-like picker: click for the next, left / right to step */
+    const select = (parent: HTMLElement, key: string, names: string[], at: number, set: (i: number) => void) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `chip${look.finish === f.id ? ' on' : ''}`;
+      b.className = 'gx-select';
       b.dataset.nav = '';
-      b.dataset.key = `finish-${f.id}`;
-      b.textContent = f.name;
-      b.addEventListener('click', () => {
-        l.finish = f.id;
+      b.dataset.adjust = '';
+      b.dataset.key = key;
+      b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>${esc(names[at])}</span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>`;
+      const go = (d: number) => {
+        set((at + d + names.length) % names.length);
+        redo();
+      };
+      b.addEventListener('click', (ev) => {
+        const r = b.getBoundingClientRect();
+        go((ev as MouseEvent).clientX && (ev as MouseEvent).clientX < r.left + r.width * 0.3 ? -1 : 1);
+      });
+      b.addEventListener('adjust', (ev) => go((ev as CustomEvent<number>).detail));
+      parent.appendChild(b);
+    };
+    const metrics = (parent: HTMLElement) => {
+      const st = statsOf(e.id);
+      const rows: [string, number][] = [
+        ['Acceleration', st.power],
+        ['Speed', st.topSpeed],
+        ['Controllability', st.grip],
+        ['Strength', 0.35 + st.weight * 0.6],
+        ['Nitrous', st.nitro],
+      ];
+      parent.insertAdjacentHTML(
+        'beforeend',
+        rows.map(([n, v]) => `<div class="gx-metric"><span>${n}</span><span class="b"><i style="width:${Math.round(Math.min(1, v) * 100)}%"></i></span><b>${(Math.min(1, v) * 10).toFixed(1)}</b></div>`).join(''),
+      );
+    };
+
+    if (this.gxSection === 'exterior') {
+      metrics(sec('Main metrics', `${perfOf(e.id).cls} ${perfOf(e.id).pi}`));
+      // paint
+      const factory = l.customColor === null && l.paint === null && e.color !== undefined;
+      const paintName = l.customColor !== null ? 'Custom' : factory ? 'Factory colour' : PAINTS[look.paintIndex].name;
+      const pg = sec('Exterior tuning', paintName);
+      const paints = grid(pg);
+      if (e.color !== undefined) swatch(paints, 'paint-factory', e.color, factory, 'Factory colour', () => ((l.paint = null), (l.customColor = null)));
+      PAINTS.forEach((p, i) => swatch(paints, `paint-${i}`, p.color, l.customColor === null && !factory && look.paintIndex === i, p.name, () => ((l.paint = i), (l.customColor = null))));
+      const custom = document.createElement('label');
+      custom.className = `swatch custom${l.customColor !== null ? ' on' : ''}`;
+      custom.dataset.nav = '';
+      custom.dataset.key = 'paint-custom';
+      custom.title = 'Custom colour';
+      const picker = document.createElement('input');
+      picker.type = 'color';
+      picker.id = 'garage-custom-colour';
+      picker.value = hex(l.customColor ?? look.color);
+      picker.setAttribute('aria-label', 'Custom colour');
+      picker.addEventListener('input', () => {
+        l.customColor = parseInt(picker.value.slice(1), 16);
         this.saveLook();
+      });
+      picker.addEventListener('change', () => {
         this.h.sound('accept');
         this.buildGarage();
       });
-      finishRow.appendChild(b);
+      custom.appendChild(picker);
+      paints.appendChild(custom);
+      slider(sec('Color saturation'), 'sat', l.sat ?? 1, 1.6, (v) => (l.sat = v));
+      slider(sec('Reflections'), 'refl', l.refl ?? 1, 2, (v) => (l.refl = v));
+      select(sec('Body material'), 'finish', FINISHES.map((f) => f.name), Math.max(0, FINISHES.findIndex((f) => f.id === look.finish)), (i) => (l.finish = FINISHES[i].id));
+      const sg = sec('Style');
+      select(sg, 'style', STYLES, l.style ?? 0, (i) => (l.style = i));
+      if ((l.style ?? 0) > 0 || (l.print ?? 0) > 0) {
+        const sc = grid(sg);
+        STYLE_COLOURS.forEach((c, i) => swatch(sc, `stc-${i}`, c, (l.styleColor ?? STYLE_COLOURS[0]) === c, 'Style colour', () => (l.styleColor = c)));
+      }
+      const pr = sec('Print', PRINTS[l.print ?? 0]);
+      const chips = document.createElement('div');
+      chips.className = 'gx-chips';
+      PRINTS.forEach((n, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `chip${(l.print ?? 0) === i ? ' on' : ''}`;
+        b.dataset.nav = '';
+        b.dataset.key = `print-${i}`;
+        b.textContent = i === 0 ? 'No print' : `+ ${n}`;
+        b.addEventListener('click', () => {
+          l.print = i;
+          redo();
+        });
+        chips.appendChild(b);
+      });
+      pr.appendChild(chips);
+    } else if (this.gxSection === 'wheels') {
+      const rims = grid(sec('Rims', l.rim === null ? 'Factory' : ''));
+      if (e.rim !== undefined && !RIM_COLOURS.includes(e.rim)) swatch(rims, 'rim-factory', e.rim, l.rim === null, 'Factory rims', () => (l.rim = null));
+      RIM_COLOURS.forEach((c, i) => swatch(rims, `rim-${i}`, c, look.rim === c && !(l.rim === null && e.rim !== undefined && !RIM_COLOURS.includes(e.rim)), 'Rim colour', () => (l.rim = c)));
+      const cal = grid(sec('Brake calipers', l.caliper === null ? 'Factory' : ''));
+      if (e.caliper !== undefined && !CALIPER_COLOURS.includes(e.caliper)) swatch(cal, 'cal-factory', e.caliper, l.caliper === null, 'Factory calipers', () => (l.caliper = null));
+      CALIPER_COLOURS.forEach((c, i) => swatch(cal, `cal-${i}`, c, look.caliper === c && !(l.caliper === null && e.caliper !== undefined && !CALIPER_COLOURS.includes(e.caliper)), 'Caliper colour', () => (l.caliper = c)));
+    } else if (this.gxSection === 'lights') {
+      const glow = grid(sec('Underglow', look.underglow ? '' : 'Off'));
+      UNDERGLOW_COLOURS.forEach((c, i) => swatch(glow, `glow-${i}`, c === 0 ? null : c, look.underglow === c, c === 0 ? 'Underglow off' : 'Underglow colour', () => (l.underglow = c), c === 0 ? 'off' : ''));
+      sec('Tip').insertAdjacentHTML('beforeend', '<div class="gx-text">Underglow shows best at night and in the rain, when it lights the wet road under the car.</div>');
+    } else if (this.gxSection === 'performance') {
+      const p = perfOf(e.id);
+      metrics(sec('Main metrics', `${p.cls} ${p.pi}`));
+      const st = statsOf(e.id);
+      sec('Edition').insertAdjacentHTML(
+        'beforeend',
+        `<div class="gx-text"><b>${esc(e.name)}</b>: ${esc(e.tagline)}</div><div class="gx-kv"><span>Class</span><b>${p.cls} · ${p.pi}</b><span>Rarity</span><b>${rar.name}</b><span>Power</span><b>${Math.round(st.power * 100)}</b><span>Grip</span><b>${Math.round(st.grip * 100)}</b><span>Weight</span><b>${Math.round(st.weight * 100)}</b></div>`,
+      );
+      const chg = sec('Other editions');
+      const chips = document.createElement('div');
+      chips.className = 'gx-chips';
+      EDITIONS.forEach((x) => {
+        const locked = x.unlock > s.speedPoints;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `chip${x.id === e.id ? ' on' : ''}`;
+        b.dataset.nav = '';
+        b.dataset.key = `ed-${x.id}`;
+        b.innerHTML = `${esc(modelOf(x.id).name)} ${esc(x.name)}${locked ? `<span class="soon">${x.unlock.toLocaleString('en-US')} SP</span>` : ''}`;
+        if (locked) b.setAttribute('aria-disabled', 'true');
+        b.addEventListener('click', () => {
+          if (locked) return;
+          this.pickEdition(x.id);
+          this.h.sound('accept');
+          this.buildGarage();
+        });
+        chips.appendChild(b);
+      });
+      chg.appendChild(chips);
+    } else if (this.gxSection === 'driver') {
+      const g = sec('Driver name');
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.maxLength = 14;
+      inp.value = s.name;
+      inp.className = 'gx-select';
+      inp.dataset.nav = '';
+      inp.dataset.key = 'driver-name';
+      inp.style.cssText = '-webkit-user-select:text;user-select:text;cursor:text';
+      inp.addEventListener('keydown', (ev) => {
+        ev.stopPropagation();
+        if (ev.key === 'Enter' || ev.key === 'Escape') inp.blur();
+      });
+      inp.addEventListener('change', () => {
+        s.name = inp.value.replace(/[^\w .\-]/g, '').trim().slice(0, 14) || 'Driver';
+        this.h.save();
+        this.profileCache = '';
+      });
+      g.appendChild(inp);
+      sec('').insertAdjacentHTML('beforeend', '<div class="gx-text">Your name shows on the leaderboards, over your car online and on the race results.</div>');
+    } else if (this.gxSection === 'stats') {
+      const net = this.h.onlineInfo();
+      sec('Records').insertAdjacentHTML(
+        'beforeend',
+        `<div class="gx-kv"><span>Speed points</span><b>${Math.floor(s.speedPoints).toLocaleString('en-US')}</b><span>Best lap</span><b>${formatLap(s.bestLap)}</b><span>Cars owned</span><b>${EDITIONS.filter((x) => x.unlock <= s.speedPoints).length} / ${EDITIONS.length}</b><span>Venue</span><b>${esc(VENUES.find((v) => v.id === this.h.venueId())?.name ?? '')}</b><span>Online</span><b>${net.status === 'online' ? `${net.players} in the room` : 'Offline'}</b></div>`,
+      );
+    } else if (this.gxSection === 'help') {
+      sec('Garage help').insertAdjacentHTML(
+        'beforeend',
+        `<div class="gx-text"><b>Turn the car</b>: drag across it, or stop the turntable on the right.<br><b>Sliders and pickers</b>: ← → change them with the keyboard or the D-pad.<br><b>Style</b> paints stripes or a two-tone over your colour; pick its colour under the style.<br><b>Print</b> adds your race number, speed lines or a chequered band on the sides.<br><b>Random</b> rolls a whole new look; <b>Default</b> puts the edition's own back.</div>`,
+      );
     }
-    // 5D.2: the edition's own rim and caliper colours are choices too (they were not always in the
-    // palette, so nothing showed as selected)
-    const rims = group('Rims', l.rim === null ? 'Factory' : '');
-    if (e.rim !== undefined && !RIM_COLOURS.includes(e.rim)) swatch(rims, 'rim-factory', e.rim, l.rim === null, 'Factory rims', () => (l.rim = null));
-    RIM_COLOURS.forEach((c, i) => swatch(rims, `rim-${i}`, c, look.rim === c && !(l.rim === null && e.rim !== undefined && !RIM_COLOURS.includes(e.rim)), 'Rim colour', () => (l.rim = c)));
-    const cal = group('Brake calipers', l.caliper === null ? 'Factory' : '');
-    if (e.caliper !== undefined && !CALIPER_COLOURS.includes(e.caliper)) swatch(cal, 'cal-factory', e.caliper, l.caliper === null, 'Factory calipers', () => (l.caliper = null));
-    CALIPER_COLOURS.forEach((c, i) => swatch(cal, `cal-${i}`, c, look.caliper === c && !(l.caliper === null && e.caliper !== undefined && !CALIPER_COLOURS.includes(e.caliper)), 'Caliper colour', () => (l.caliper = c)));
-    const glow = group('Underglow', look.underglow ? '' : 'Off');
-    UNDERGLOW_COLOURS.forEach((c, i) => swatch(glow, `glow-${i}`, c === 0 ? null : c, look.underglow === c, c === 0 ? 'Underglow off' : 'Underglow colour', () => (l.underglow = c), c === 0 ? 'off' : ''));
 
     const nav = this.navs.garage!;
-    const again = focusedKey ? (groups.querySelector(`[data-key="${focusedKey}"]`) as HTMLElement | null) : null;
+    const again = focusedKey ? (this.root('garage').querySelector(`[data-key="${focusedKey}"]`) as HTMLElement | null) : null;
     if (again) nav.reset(again);
-    else if (this.current === 'garage') requestAnimationFrame(() => nav.reset(groups.querySelector('.swatch.on') as HTMLElement | null));
+    else if (this.current === 'garage') requestAnimationFrame(() => nav.reset(list.querySelector('.gx-item.on') as HTMLElement | null));
+  }
+  private root(id: PageId): HTMLElement {
+    return $(id);
   }
 }

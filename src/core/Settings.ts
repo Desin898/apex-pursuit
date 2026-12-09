@@ -36,7 +36,7 @@ export interface Settings {
   brakeAssist: boolean;
   // next race (3C)
   laps: number;
-  raceType: 'clean' | 'pursuit' | 'sprint' | 'touge';
+  raceType: 'clean' | 'pursuit' | 'sprint' | 'touge' | 'drift' | 'time' | 'elim' | 'traps';
   /** 5B: the route for sprints and touge battles (a venue's route id) */
   route: string;
   weather: 'clear' | 'cloudy' | 'rain' | 'snow' | 'random';

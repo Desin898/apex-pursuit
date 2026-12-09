@@ -102,6 +102,14 @@ export class CameraRig {
     this.initialised = false;
   }
 
+  /** 8C: where the showroom frames the car (yaw offset: + puts it right of centre) and whether it turns */
+  showroomShift = 0.24;
+  spin = true;
+  /** 8C: turn the showroom shot by hand (mouse drag in the garage) */
+  nudgeOrbit(d: number): void {
+    this.orbit += d;
+  }
+
   update(pose: CarPose, s: VehicleState, dt: number, look: LookInput, menu: false | 'home' | 'showroom' = false): void {
     const showroom = menu === 'showroom';
     const home = menu === 'home';
@@ -140,7 +148,7 @@ export class CameraRig {
 
     if (showroom || home || kind === 'cinematic') {
       // Slow orbiting drone shot
-      this.orbit += dt * (showroom ? 0.22 : home ? 0.11 : 0.3);
+      this.orbit += dt * (showroom ? (this.spin ? 0.22 : 0) : home ? 0.11 : 0.3);
       const r = showroom ? 7.6 : home ? 9.2 + Math.sin(this.t * 0.17) * 1.6 : 8.5 + Math.sin(this.t * 0.31) * 2;
       const h = showroom ? 1.2 + Math.sin(this.t * 0.2) * 0.3 : home ? 1.5 + Math.sin(this.t * 0.13) * 0.5 : 1.6 + Math.sin(this.t * 0.23) * 1.0;
       // the home shot orbits the drift circle's centre-ish point rather than the car's heading
@@ -164,7 +172,7 @@ export class CameraRig {
       cam.lookAt(this.target);
       if (showroom || home) {
         // frame the car in the right-hand half so the menu can sit on the left
-        cam.rotateY(home ? 0.3 : 0.24);
+        cam.rotateY(home ? 0.3 : this.showroomShift);
         cam.rotateX(-0.05);
       }
       cam.fov = showroom ? 38 : home ? 40 : this.fov - 8;

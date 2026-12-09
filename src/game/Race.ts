@@ -67,6 +67,8 @@ export interface RaceCar {
   finishTime: number;
   /** 5B: times this car has been put back on the road (recovery) since the grid */
   rejoins: number;
+  /** 8D: knocked out of an elimination race (on this lap) */
+  out?: number;
 }
 
 export interface ResultRow {
@@ -279,6 +281,8 @@ export class Race {
 
   /** Put everyone back on the grid and restart the countdown. */
   toGrid(): void {
+    this.elimLap = 0;
+    this.knockedOut = null;
     const from = this.route ? this.route.from : this.world.startIndex;
     for (const c of this.cars) {
       const g = this.match ? this.match.pose(c, from) : this.cars.length > 1 ? this.world.gridPose(c.grid, from) : this.world.startPose(from);
@@ -290,6 +294,7 @@ export class Race {
       c.net = null;
       c.finished = false;
       c.finishTime = 0;
+      c.out = undefined;
       if (c.isPlayer) c.driver = null;
       this.capture(c);
       this.locate(c);
@@ -490,6 +495,7 @@ export class Race {
             }
           }
         }
+        if (this.elimination) this.eliminate();
         if (this.sincePlayerFinish >= 0) this.sincePlayerFinish += dt;
       }
       this.rank();
@@ -694,10 +700,49 @@ export class Race {
     if (this.pursuit) for (const u of this.pursuit.units) (u.car.physics.wet = this.wet), (u.car.physics.snow = this.snow), (u.driver.wetK = k);
   }
 
+  // ── 8D: elimination — each time the leader starts a new lap, the last car is out ──
+  elimination = false;
+  private elimLap = 0;
+  /** the newest knock-out, for the HUD (cleared by the game once shown) */
+  knockedOut: RaceCar | null = null;
+  private eliminate(): void {
+    const running = this.cars.filter((c) => !c.gone && !c.finished);
+    if (!running.length) return;
+    const lead = Math.max(...running.map((c) => (c.remote ? Math.floor(c.netDistance) : c.lap.laps)));
+    if (lead <= this.elimLap) return;
+    this.elimLap = lead;
+    // the last car running goes out (the order is from the last rank)
+    const last = running.slice().sort((a, b) => this.distanceOf(a) - this.distanceOf(b))[0];
+    if (running.length <= 1) return;
+    this.knockOut(last, lead);
+    // the last one standing wins on the spot
+    const left = this.cars.filter((c) => !c.gone && !c.finished);
+    if (left.length === 1) {
+      const w = left[0];
+      w.finished = true;
+      w.finishTime = this.time;
+      if (w.isPlayer) this.sincePlayerFinish = 0;
+    }
+  }
+  private knockOut(c: RaceCar, lap: number): void {
+    c.out = lap;
+    c.finished = true;
+    c.finishTime = this.time;
+    c.s.ghost = 1e6; // drives on out of the way, through the others
+    this.knockedOut = c;
+    if (c.isPlayer) {
+      this.sincePlayerFinish = 0;
+      c.driver = new AIDriver(this.world, this.line, 'clean', AI.levels.easy, 99);
+      c.driver.wetK = this.weatherK;
+      c.physics.snow = this.snow;
+    }
+  }
+
   /** The race is over once every car has finished, or 40 s after the player did. */
   get over(): boolean {
     if (this.match) return this.match.state === 'over';
     if (this.targetLaps <= 0 || this.sincePlayerFinish < 0) return false;
+    if (this.elimination && this.sincePlayerFinish > 4) return true;
     return this.sincePlayerFinish > 40 || this.cars.every((c) => c.finished || c.gone);
   }
 
@@ -707,11 +752,12 @@ export class Race {
       .filter((c) => !c.gone)
       .slice()
       .sort((a, b) => a.place - b.place);
-    const lead = rows.find((r) => r.finished);
+    const lead = rows.find((r) => r.finished && !r.out);
     const leadDist = Math.max(...rows.map((r) => this.distanceOf(r)));
     return rows.map((c) => {
       let gap: string;
-      if (c.finished) gap = lead && c !== lead ? `+${(c.finishTime - lead.finishTime).toFixed(3)}` : formatTotal(c.finishTime);
+      if (c.out) gap = `Out · lap ${c.out}`;
+      else if (c.finished) gap = lead && c !== lead ? `+${(c.finishTime - lead.finishTime).toFixed(3)}` : formatTotal(c.finishTime);
       else {
         const behind = Math.floor(leadDist - this.distanceOf(c));
         gap = behind >= 1 ? `+${behind} lap${behind > 1 ? 's' : ''}` : 'Running';
@@ -727,6 +773,8 @@ export class Race {
     this.order.sort(
       (a, b) =>
         Number(a.gone) - Number(b.gone) ||
+        Number(!!a.out) - Number(!!b.out) ||
+        (a.out && b.out ? b.finishTime - a.finishTime : 0) ||
         Number(b.finished) - Number(a.finished) ||
         (a.finished && b.finished ? a.finishTime - b.finishTime : 0) ||
         this.distanceOf(b) - this.distanceOf(a) ||

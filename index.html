@@ -593,6 +593,162 @@ body.roam #hud-event .ev-laps { display: none; }
 #google-key .row { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
 #google-key button { padding: 8px 14px; border-radius: 8px; border: 0; background: #2a313a; color: #fff; font: 600 13px system-ui; cursor: pointer; }
 #google-key button[data-k=save] { background: #4fd1d9; color: #071012; }
+/* ── 8B: the home tile board (Forza-style layout, our colours) ─────────────── */
+#home.hub .shade { background:
+  linear-gradient(180deg, rgba(6,12,14,.88) 0%, rgba(6,12,14,.35) 16%, rgba(6,12,14,.18) 50%, rgba(6,12,14,.55) 84%, rgba(6,12,14,.92) 100%),
+  radial-gradient(120% 90% at 50% 45%, rgba(6,12,14,0) 40%, rgba(6,12,14,.55) 100%); }
+.hub-top { position: absolute; left: 0; right: 0; top: 0; height: 76px; display: flex; align-items: center; gap: 28px; padding: 0 var(--gutter); pointer-events: auto; }
+.hub-brand { display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: baseline; line-height: 1; flex: none; }
+.hub-brand b { font-size: 22px; font-weight: 800; letter-spacing: .04em; }
+.hub-brand span { font-size: 22px; font-weight: 300; letter-spacing: .04em; color: var(--accent); }
+.hub-brand small { grid-column: 1 / -1; margin-top: 5px; font-size: 10px; color: var(--ink-3); }
+.hub-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; flex: 1; }
+.hub-tabs::-webkit-scrollbar { display: none; }
+.hub-tabs kbd { flex: none; font: 700 11px var(--font); color: var(--ink-2); border: 1px solid var(--line-2); border-radius: 5px; padding: 3px 7px; background: rgba(255,255,255,.04); cursor: pointer; }
+.hub-tab { flex: none; position: relative; background: none; border: 0; color: var(--ink-2); font: 600 14px var(--font); letter-spacing: .16em; text-transform: uppercase; padding: 12px 14px; cursor: pointer; transition: color .2s; }
+.hub-tab::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); transform: scaleX(0); transition: transform .3s var(--ease); }
+.hub-tab:hover { color: var(--ink); }
+.hub-tab.on { color: #fff; }
+.hub-tab.on::after { transform: scaleX(1); }
+.hub-id { display: flex; align-items: center; gap: 10px; flex: none; }
+.hub-car { display: flex; align-items: center; gap: 10px; padding: 5px 14px 5px 5px; border-radius: 6px; background: rgba(8,16,18,.66); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+.pi { display: inline-flex; align-items: stretch; border-radius: 4px; overflow: hidden; font: 700 12px var(--font); line-height: 1; border: 1px solid var(--pi, #ffb020); }
+.pi b { background: var(--pi, #ffb020); color: #0b1517; padding: 5px 6px; min-width: 24px; text-align: center; }
+.pi span { padding: 5px 7px; color: #fff; font-variant-numeric: tabular-nums; }
+.hub-car .nm { font-size: var(--t-sm); font-weight: 600; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.hub-driver { display: flex; align-items: center; gap: 9px; padding: 4px 14px 4px 4px; border-radius: 999px; border: 1px solid var(--line); background: rgba(8,16,18,.66); color: var(--ink); font: inherit; cursor: pointer; backdrop-filter: blur(10px); }
+.hub-driver .av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--font); font-style: normal; color: #0b1517; background: linear-gradient(135deg, var(--accent), #8b6cff); }
+.hub-driver b { font-size: var(--t-sm); font-weight: 600; }
+.hub-driver.focus, .hub-driver:hover { border-color: #fff; }
+.hub-cr { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 6px; background: rgba(8,16,18,.66); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+.hub-cr svg { width: 16px; height: 16px; fill: #ffcf3a; }
+.hub-cr b { font-size: var(--t-md); font-weight: 700; }
+.hub-cr small { color: var(--ink-3); font-size: var(--t-xs); font-weight: 600; letter-spacing: .1em; }
+
+.hub-grid { position: absolute; left: var(--gutter); right: var(--gutter); top: 86px; bottom: 70px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 10px; pointer-events: auto; max-width: 1560px; margin: 0 auto; }
+.tile { --tone: #2fc3cc; position: relative; overflow: hidden; border-radius: 6px; border: 1px solid rgba(255,255,255,.07); padding: 0; margin: 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--tone) 30%, rgba(10,19,22,.9)) 0%, rgba(10,19,22,.86) 62%);
+  backdrop-filter: blur(12px); box-shadow: 0 10px 26px rgba(0,0,0,.28);
+  transition: transform .22s var(--ease), box-shadow .22s var(--ease), border-color .22s;
+  animation: tileIn .5s var(--ease) both; animation-delay: var(--d, 0ms); }
+@keyframes tileIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+.tile.tone-teal { --tone: #2fc3cc; } .tile.tone-violet { --tone: #8b6cff; } .tile.tone-amber { --tone: #ffad33; }
+.tile.tone-rose { --tone: #ff4f7b; } .tile.tone-lime { --tone: #8fd64a; } .tile.tone-sky { --tone: #3d8bff; } .tile.tone-ink { --tone: #6b8085; }
+.tile .art { position: absolute; inset: 0; background: center/cover no-repeat; transition: transform .6s var(--ease), filter .4s; filter: saturate(.92) brightness(.9); }
+.tile.has-art::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, rgba(5,10,12,.94) 0%, rgba(5,10,12,.5) 34%, rgba(5,10,12,0) 62%), linear-gradient(90deg, color-mix(in srgb, var(--tone) 26%, transparent) 0%, transparent 45%); }
+.tile .band { position: absolute; left: 0; top: 0; right: 0; height: 3px; z-index: 2; background: var(--tone); box-shadow: 0 0 16px var(--tone); }
+.tile .glyph { position: absolute; z-index: 2; width: 46px; height: 46px; left: 16px; top: 18px; stroke: #fff; fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .92; transition: transform .3s var(--ease); }
+.tile.size-sm .glyph { left: 50%; top: 42%; transform: translate(-50%, -50%); width: 40px; height: 40px; }
+.tile.has-art .glyph { width: 26px; height: 26px; left: 16px; top: 16px; transform: none; }
+.tile .tx { position: absolute; z-index: 2; left: 16px; right: 14px; bottom: 13px; display: grid; gap: 3px; }
+.tile .tx b { font-size: 16px; font-weight: 600; letter-spacing: .01em; line-height: 1.15; }
+.tile.size-xl .tx b { font-size: clamp(22px, 2.3vw, 34px); font-weight: 700; letter-spacing: -.01em; }
+.tile.size-wide .tx b, .tile.size-tall .tx b { font-size: clamp(17px, 1.6vw, 22px); }
+.tile .tx small { color: rgba(238,245,245,.72); font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tile.size-sm .tx small:not(.why) { display: none; }
+.tile .tx .why { display: flex; gap: 5px; align-items: center; color: var(--ink-2); }
+.tile .tx .why svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; }
+.tile .badge { position: absolute; z-index: 3; top: 12px; right: 12px; font: 800 10px var(--font); letter-spacing: .14em; text-transform: uppercase; color: #071012; background: var(--tone); padding: 4px 8px; border-radius: 3px; }
+.tile.has-value .glyph { left: auto; right: 16px; top: 16px; width: 26px; height: 26px; transform: none !important; opacity: .7; }
+.tile .value { position: absolute; z-index: 2; left: 16px; top: 54px; font-size: clamp(26px, 3vw, 46px); font-weight: 700; letter-spacing: -.02em; color: #fff; }
+.tile.size-sm .value { top: 38px; font-size: clamp(20px, 2vw, 30px); }
+.tile .bar { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: 6px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+.tile .bar i { display: block; height: 100%; background: var(--tone); box-shadow: 0 0 10px var(--tone); }
+.tile:hover, .tile.focus { transform: scale(1.025); z-index: 3; border-color: transparent; box-shadow: 0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,.5), 0 0 34px color-mix(in srgb, var(--tone) 55%, transparent); }
+.tile:hover .art, .tile.focus .art { transform: scale(1.06); filter: saturate(1.05) brightness(1); }
+.tile.size-sm:hover .glyph, .tile.size-sm.focus .glyph { transform: translate(-50%, -54%) scale(1.08); }
+.tile.locked { cursor: default; }
+.tile.locked .art, .tile.locked .glyph { filter: grayscale(.8) brightness(.6); opacity: .6; }
+.tile.locked:hover, .tile.locked.focus { box-shadow: 0 0 0 2px rgba(255,255,255,.35); transform: none; }
+
+.hub-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; display: flex; align-items: center; gap: 22px; padding: 0 var(--gutter); pointer-events: auto; border-top: 1px solid rgba(255,255,255,.06); background: rgba(5,10,12,.62); backdrop-filter: blur(10px); }
+.hub-stat { display: flex; align-items: baseline; gap: 8px; }
+.hub-stat b { font-size: var(--t-sm); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.hub-foot #np { margin-left: auto; }
+.hub-foot .prompts kbd { min-width: 26px; }
+@media (max-width: 1100px) { .hub-car .nm { display: none; } .hub-brand small { display: none; } }
+@media (max-width: 900px), (max-height: 560px) {
+  .hub-top { height: auto; padding-top: 10px; flex-wrap: wrap; row-gap: 4px; }
+  .hub-brand { display: none; }
+  .hub-tabs { order: 3; flex-basis: 100%; }
+  .hub-id { margin-left: auto; }
+  .hub-grid { top: 104px; bottom: 58px; overflow-y: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 118px; }
+  .hub-grid .tile { grid-column: auto / span 1 !important; grid-row: auto / span 1 !important; }
+  .hub-grid .tile.size-xl, .hub-grid .tile.size-wide { grid-column: auto / span 2 !important; }
+  .hub-foot .hub-stat, .hub-foot .prompts { display: none; }
+}
+
+/* ── 8C: the garage (showroom in the middle, sections left, tuning right) ─── */
+#garage.gx { --gx-nav: 232px; --gx-panel: 380px; }
+#garage .gx-drag { position: absolute; inset: 70px calc(var(--gx-panel) + 90px) 60px calc(var(--gx-nav) + 50px); pointer-events: auto; cursor: grab; }
+#garage .gx-drag:active { cursor: grabbing; }
+.gx-top { position: absolute; left: var(--gutter); right: var(--gutter); top: 18px; display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.gx-crumb { display: grid; gap: 2px; }
+.gx-crumb b { font-size: var(--t-lg); font-weight: 600; }
+.gx-cur { margin-left: auto; display: flex; gap: 8px; }
+.gx-cur span { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 6px; background: rgba(8,16,18,.7); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+.gx-cur svg { width: 15px; height: 15px; fill: #ffcf3a; }
+.gx-cur span + span svg { fill: var(--accent); }
+.gx-cur b { font-weight: 700; }
+.gx-cur small { color: var(--ink-3); font-size: var(--t-xs); letter-spacing: .1em; font-weight: 600; }
+.gx-nav { position: absolute; left: var(--gutter); top: 84px; bottom: 70px; width: var(--gx-nav); display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }
+.gx-search { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 8px; background: rgba(8,16,18,.72); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+.gx-search svg { width: 16px; height: 16px; stroke: var(--ink-3); fill: none; stroke-width: 2; flex: none; }
+.gx-search input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--ink); font: inherit; font-size: var(--t-sm); -webkit-user-select: text; user-select: text; }
+.gx-search.focus, .gx-search:focus-within { border-color: var(--accent); }
+.gx-list { display: grid; gap: 4px; overflow-y: auto; align-content: start; padding: 6px; border-radius: 10px; background: rgba(8,16,18,.62); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+.gx-item { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--ink-2); font: inherit; font-size: var(--t-sm); font-weight: 500; text-align: left; cursor: pointer; }
+.gx-item svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.gx-item:hover, .gx-item.focus { color: var(--ink); background: rgba(255,255,255,.05); border-color: var(--line-2); }
+.gx-item.on { color: #071012; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.gx-item .ext { margin-left: auto; opacity: .55; width: 14px; height: 14px; }
+.gx-item[hidden] { display: none; }
+.gx-title { position: absolute; left: calc(var(--gutter) + var(--gx-nav) + 30px); right: calc(var(--gutter) + var(--gx-panel) + 80px); top: 84px; text-align: center; pointer-events: none; display: grid; justify-items: center; gap: 4px; }
+.gx-title h2 { margin: 0; font-size: clamp(26px, 3vw, 44px); font-weight: 700; letter-spacing: -.01em; text-shadow: 0 2px 22px rgba(0,0,0,.6); }
+.gx-title small { color: var(--ink-2); font-size: var(--t-sm); text-shadow: 0 1px 10px rgba(0,0,0,.6); }
+.gx-rar { --rar: #8fa5a8; font: 800 11px var(--font); letter-spacing: .18em; text-transform: uppercase; color: #071012; background: var(--rar); padding: 4px 10px; border-radius: 3px; box-shadow: 0 0 18px color-mix(in srgb, var(--rar) 60%, transparent); }
+.gx-panel { position: absolute; right: calc(var(--gutter) + 64px); top: 84px; bottom: 70px; width: var(--gx-panel); display: flex; flex-direction: column; border-radius: 12px; background: rgba(8,16,18,.78); border: 1px solid var(--line); backdrop-filter: blur(14px); pointer-events: auto; overflow: hidden; }
+.gx-panel .scroll { flex: 1; overflow-y: auto; padding: 16px 18px; display: grid; gap: 18px; align-content: start; }
+.gx-sec { display: grid; gap: 10px; }
+.gx-sec > .hd { display: flex; justify-content: space-between; align-items: baseline; }
+.gx-sec > .hd .label { color: var(--ink); font-size: 11px; }
+.gx-sec > .hd em { font-style: normal; color: var(--ink-2); font-size: var(--t-sm); }
+.gx-metric { display: grid; grid-template-columns: 112px 1fr 34px; gap: 10px; align-items: center; font-size: var(--t-sm); color: var(--ink-2); }
+.gx-metric .b { height: 6px; border-radius: 3px; background: rgba(255,255,255,.09); overflow: hidden; }
+.gx-metric .b i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), #8b6cff); }
+.gx-metric b { text-align: right; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.gx-sw { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; }
+.gx-sw .swatch { width: 100%; height: auto; aspect-ratio: 1; }
+.gx-slider { display: grid; grid-template-columns: 1fr 44px; gap: 12px; align-items: center; }
+.gx-slider input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), rgba(255,255,255,.1) var(--p, 50%)); outline: none; cursor: pointer; }
+.gx-slider input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-shadow: 0 0 0 4px rgba(79,209,217,.18); }
+.gx-slider input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); }
+.gx-slider input.focus { box-shadow: 0 0 0 2px #fff; }
+.gx-slider b { text-align: right; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.gx-select { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid var(--line-2); color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
+.gx-select svg { width: 16px; height: 16px; stroke: var(--ink-2); fill: none; stroke-width: 2; }
+.gx-select.focus, .gx-select:hover { border-color: var(--accent); }
+.gx-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.gx-text { color: var(--ink-2); font-size: var(--t-sm); line-height: 1.55; }
+.gx-text b { color: var(--ink); }
+.gx-kv { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: var(--t-sm); color: var(--ink-2); }
+.gx-kv b { color: var(--ink); text-align: right; font-weight: 600; }
+.gx-actions { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.gx-actions .pill { flex: 1; display: inline-flex; gap: 7px; justify-content: center; align-items: center; padding-left: 10px; padding-right: 10px; }
+.gx-actions .pill svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.gx-rail { position: absolute; right: var(--gutter); top: 84px; display: grid; gap: 8px; pointer-events: auto; }
+.gx-rail button { width: 50px; height: 50px; border-radius: 10px; display: grid; place-items: center; background: rgba(8,16,18,.72); border: 1px solid var(--line); color: var(--ink-2); cursor: pointer; backdrop-filter: blur(10px); }
+.gx-rail button svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.gx-rail button.on { color: #071012; background: var(--accent); border-color: var(--accent); }
+.gx-rail button:hover, .gx-rail button.focus { border-color: #fff; color: var(--ink); }
+.gx-rail button.on.focus { color: #071012; }
+#garage .hint { position: absolute; left: var(--gutter); right: auto; bottom: 22px; }
+@media (max-width: 1100px) { #garage.gx { --gx-nav: 64px; --gx-panel: 340px; } .gx-item span, .gx-search, .gx-item .ext { display: none; } .gx-item { justify-content: center; } }
+@media (max-width: 760px) {
+  .gx-nav, .gx-rail { display: none; }
+  .gx-panel { left: var(--gutter); right: var(--gutter); width: auto; top: 48%; }
+  .gx-title { left: var(--gutter); right: var(--gutter); top: 70px; }
+}
 </style>
 </head>
 <body>
@@ -638,27 +794,25 @@ body.roam #hud-event .ev-laps { display: none; }
 </div>
 
 <!-- Home -->
-<section id="home" class="page" aria-label="Home">
+<section id="home" class="page hub" aria-label="Home">
   <div class="hero" id="home-hero"></div>
   <div class="shade"></div>
-  <div class="profile">
-    <button class="stat-card driver" type="button" data-nav id="home-driver"><span class="label">Driver</span><b id="home-name">Driver</b></button>
-    <div class="stat-card"><span class="label">Speed points</span><b class="num" id="home-sp">0</b></div>
-    <div class="stat-card"><span class="label">Best lap</span><b class="num" id="home-best">–:––.––</b></div>
-    <div class="stat-card"><span class="label">Friends</span><b id="home-net"><i class="dot"></i>Offline</b></div>
-  </div>
-  <div class="col">
-    <div>
-      <span class="label eyebrow" id="home-venue">Proving grounds · Phase 3</span>
-      <h1 class="brand">Apex<br><span>Pursuit</span></h1>
+  <header class="hub-top">
+    <div class="hub-brand"><b>APEX</b><span>PURSUIT</span><small class="label" id="home-venue">Proving grounds</small></div>
+    <nav class="hub-tabs" id="hub-tabs" aria-label="Sections"><kbd class="hub-lb" id="hub-lb">Q</kbd><kbd class="hub-rb" id="hub-rb">E</kbd></nav>
+    <div class="hub-id">
+      <div class="hub-car" id="home-car"><span class="pi" id="hub-pi"><b>A</b><span>700</span></span><span class="nm" id="hub-carname">Phantom X1 · Street</span></div>
+      <button class="hub-driver" type="button" data-nav id="home-driver" title="Change your driver name"><i class="av" id="hub-av">D</i><b id="home-name">Driver</b></button>
+      <div class="hub-cr" title="Speed points"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><b class="num" id="home-sp">0</b><small>SP</small></div>
     </div>
-    <nav class="menu" id="home-menu" aria-label="Main menu"></nav>
-  </div>
-  <div class="foot">
-    <div class="car-chip" id="home-car"><i></i><span>Phantom X1 · Street</span></div>
+  </header>
+  <div class="hub-grid" id="home-menu"></div>
+  <footer class="hub-foot">
+    <div class="hub-stat"><span class="label">Best lap</span><b class="num" id="home-best">–:––.––</b></div>
+    <div class="hub-stat"><span class="label">Friends</span><b id="home-net"><i class="dot"></i>Offline</b></div>
     <button type="button" id="np" data-nav aria-label="Music"></button>
     <div class="prompts" id="home-prompts"></div>
-  </div>
+  </footer>
 </section>
 
 <!-- Car select -->
@@ -685,21 +839,34 @@ body.roam #hud-event .ev-laps { display: none; }
 </section>
 
 <!-- Garage -->
-<section id="garage" class="page" aria-label="Garage">
-  <div class="panel">
-    <div class="panel-head">
-      <div class="page-head">
-        <button class="icon-btn" type="button" data-nav data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <span class="label" id="garage-edition">Phantom X1 · Street</span>
-      </div>
-      <h2 class="page-title">Garage</h2>
+<section id="garage" class="page gx" aria-label="Garage">
+  <div class="gx-drag" id="gx-drag" aria-hidden="true"></div>
+  <header class="gx-top">
+    <button class="icon-btn" type="button" data-nav data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="gx-crumb"><span class="label">Garage</span><b id="gx-section">Exterior</b></div>
+    <div class="gx-cur">
+      <span title="Speed points"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><b class="num" id="gx-sp">0</b><small>SP</small></span>
+      <span title="Editions you own"><svg viewBox="0 0 24 24"><path d="M3 15l2-5c.5-1.3 1.6-2 3-2h8c1.4 0 2.5.7 3 2l2 5v3H3z"/></svg><b class="num" id="gx-owned">1/4</b><small>Cars</small></span>
     </div>
+  </header>
+  <aside class="gx-nav">
+    <label class="gx-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="gx-search" type="text" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search the garage"></label>
+    <div class="gx-list" id="gx-navlist"></div>
+  </aside>
+  <div class="gx-title">
+    <span class="gx-rar" id="gx-rarity">Common</span>
+    <h2 id="garage-edition">Phantom X1</h2>
+    <small id="gx-ed">Street edition · Nr. 1</small>
+  </div>
+  <div class="gx-panel">
     <div class="scroll" id="garage-groups"></div>
-    <div class="panel-foot">
-      <button class="pill" type="button" data-nav id="garage-reset">Edition defaults</button>
+    <div class="gx-actions">
+      <button class="pill" type="button" data-nav id="gx-random"><svg viewBox="0 0 24 24"><path d="M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>Random</button>
+      <button class="pill" type="button" data-nav id="garage-reset"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7M4 4v4h4"/></svg>Default</button>
       <button class="pill primary" type="button" data-nav id="garage-done">Done</button>
     </div>
   </div>
+  <nav class="gx-rail" id="gx-rail" aria-label="Garage sections"></nav>
   <div class="hint prompts" id="garage-prompts"></div>
 </section>
 

@@ -46,6 +46,7 @@ import { AuroraStretch, auroraAt, pickAuroraStretches } from './world/auroraZone
 import { fitLaps, joinText, lapChoices, pursuitPacing } from './game/pacing';
 import { staticBatch } from './world/StaticBatch';
 import { PhotoMode } from './ui/PhotoMode';
+import { crossTrap, isSolo, MEDAL_BONUS, medalOf, MODE_NAMES, ModeKind, ModeRun, newRun, parLap } from './game/Modes';
 import { GpuTimer } from './fx/GpuTimer';
 import { prof } from './core/Profiler';
 import { DETAIL_LAYER, mainOnly } from './core/layers';
@@ -118,6 +119,10 @@ class Game {
   private beam: THREE.Group | null = null;
   /** 8A: the Forza-style driving line (chevrons ahead, blue → yellow → red) */
   private dline: DrivingLine | null = null;
+  /** 8D: the running drift zone / time attack / speed traps / elimination, if this is one */
+  private run8: ModeRun | null = null;
+  /** 8B: the Photo mode / Drone mode tiles: free roam, then straight into photo mode */
+  private pendingPhoto: 'photo' | 'drone' | null = null;
   /** 7E: Google's 3D Tiles as Tokyo's backdrop (a test, off unless switched on with a key) */
   private gTiles: GoogleTiles | null = null;
   private gShown = false;
@@ -189,6 +194,16 @@ class Game {
         this.beginRace(false);
       },
       online: () => this.openOnlinePanel(),
+      photo: (drone) => {
+        this.mode = 'free';
+        this.pendingPhoto = drone ? 'drone' : 'photo';
+        this.beginRace(false);
+      },
+      garageOrbit: (d) => this.rig.nudgeOrbit(d),
+      garageSpin: (on) => {
+        if (on !== undefined) this.rig.spin = on;
+        return this.rig.spin;
+      },
       startRace: () => {
         this.mode = 'race';
         this.beginRace(true);
@@ -221,7 +236,8 @@ class Game {
               rounds: m.rounds.map((x) => `R${x.round} ${x.youLed ? 'you led' : 'you chased'}: ${x.winner === 'you' ? 'won' : x.winner === 'rival' ? 'lost' : 'draw'} · ${x.reason}`),
             }
           : undefined;
-        return { place: p.place, field: rows.length, time: p.finishTime, best: p.lap.best, earned: this.raceEarned, laps: this.race.targetLaps, over: this.race.over, bounty: pz ? pz.bounty : 0, bountyLog: pz ? [...pz.bountyLog.entries()].sort((a, b) => b[1] - a[1]) : [], dist: rt ? `${(rt.len / 1000).toFixed(2)} km` : undefined, touge };
+        const m8 = this.run8 ? { kind: this.run8.kind, name: MODE_NAMES[this.run8.kind], ...medalOf(this.run8, this.world, this.race.targetLaps, p.lap.best), traps: this.run8.traps.map((t) => Math.round(t.best)), out: p.out } : undefined;
+        return { mode8: m8, place: p.place, field: rows.length, time: p.finishTime, best: p.lap.best, earned: this.raceEarned, laps: this.race.targetLaps, over: this.race.over, bounty: pz ? pz.bounty : 0, bountyLog: pz ? [...pz.bountyLog.entries()].sort((a, b) => b[1] - a[1]) : [], dist: rt ? `${(rt.len / 1000).toFixed(2)} km` : undefined, touge };
       },
       trackShape: () => {
         const S = this.world.samples;
@@ -247,7 +263,7 @@ class Game {
       },
       cardImages: () => this.cardShots,
     });
-    { const hv = document.getElementById('home-venue'); if (hv) hv.textContent = `${this.world.venue.name} · Phase 5`; }
+    { const hv = document.getElementById('home-venue'); if (hv) hv.textContent = this.world.venue.name; }
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.8;
@@ -1283,6 +1299,7 @@ class Game {
     if (this.mode === 'free') return this.cityMap ? 'Tokyo' : 'Free run';
     const route = this.eventRoute();
     if (route) return `${route.name} ${this.settings.raceType === 'touge' ? 'Touge' : 'Sprint'}`;
+    if (this.settings.raceType in MODE_NAMES) return `${this.world.venue.name} ${MODE_NAMES[this.settings.raceType as ModeKind]}`;
     const i = this.eventIndex();
     if (i >= 0) return EVENTS[i].name;
     return this.settings.raceType === 'pursuit' ? 'Pursuit race' : 'Quick race';
@@ -1430,7 +1447,8 @@ class Game {
     const s = this.settings;
     const route = specs ? null : this.eventRoute();
     const touge = !!route && s.raceType === 'touge';
-    const field = touge ? 1 : s.rivals ? AI.gridSize - 1 : 0;
+    const solo = !specs && this.mode === 'race' && isSolo(s.raceType) && this.online?.status !== 'online';
+    const field = touge ? 1 : solo ? 0 : s.rivals ? AI.gridSize - 1 : 0;
     const r = new Race(this.world, specs ?? Race.soloSpecs(field, s.loadout), s.difficulty, route ? 0 : s.bestLap, this.aids(), s.steerAssist);
     resetCarSnow(this.snowFall());
     // 5B.1: a lap count that suits this venue (1–3 on the 10 km mountain lap, 3–8 on the circuit)
@@ -1454,12 +1472,55 @@ class Game {
     }
     r.setWet(this.env?.p.wet ?? 0);
     r.setSnow(this.env?.p.snow ?? 0);
+    // 8D: the newer race types (offline)
+    const kind = s.raceType as ModeKind;
+    const m8 = !specs && this.mode === 'race' && !route && this.online?.status !== 'online' && kind in MODE_NAMES;
+    this.run8 = m8 ? newRun(kind, this.world, r.line) : null;
+    r.elimination = m8 && kind === 'elim';
     return r;
+  }
+
+  /** 8D: the HUD's extra cell for the newer race types */
+  private modeHud(): [string, string] | undefined {
+    const m = this.run8;
+    if (!m) return undefined;
+    const L = this.race.targetLaps;
+    const lap = `Lap ${Math.min(L, Math.max(1, this.lap.laps + (this.lap.running ? 1 : 0)))}/${L}`;
+    if (m.kind === 'drift') return [`Drift · ${lap}`, Math.round(m.score + this.driftScore).toLocaleString('en-US')];
+    if (m.kind === 'time') return [`Par ${formatLap(parLap(this.world))} · ${lap}`, this.lap.best > 0 ? formatLap(this.lap.best) : '—'];
+    if (m.kind === 'traps') {
+      const got = m.traps.filter((t) => t.best > 0);
+      return [`Traps · ${lap}`, got.length ? `${got.length}/3 · ${Math.round(got.reduce((a, t) => a + t.best, 0) / got.length)}` : '0/3'];
+    }
+    return [`Cars left · ${lap}`, String(this.race.cars.filter((c) => !c.out && !c.gone).length)];
+  }
+
+  /** 8D: per frame — speed traps and knock-outs */
+  private updateModes(): void {
+    const m = this.run8;
+    if (!m) return;
+    const p = this.race.player;
+    if (m.kind === 'traps' && !p.finished && this.race.countdown <= 0) {
+      const kmh = Math.abs(p.s.speed) * 3.6;
+      const t = crossTrap(m, p.trackIndex, kmh);
+      if (t) {
+        const k = m.traps.indexOf(t) + 1;
+        this.hud.pop(`${Math.round(kmh)} km/h`, `Speed trap ${k} · best ${Math.round(t.best)}`, kmh >= t.best - 0.5, 1.6);
+        this.audio.ui('lap');
+        this.haptics.pulse(0.5, 0.6, 0.12);
+      }
+    }
+    const ko = this.race.knockedOut;
+    if (ko) {
+      this.race.knockedOut = null;
+      if (ko.isPlayer) this.hud.pop('ELIMINATED', `Out on lap ${ko.out}`, false, 2.6);
+      else this.hud.pop(`${ko.name.toUpperCase()} OUT`, `${this.race.cars.filter((c) => !c.out && !c.gone).length} cars left`, true, 1.8);
+    }
   }
 
   /** The event card's starting grid: the field you will race, in grid order. */
   private gridRows(): BoardRow[] {
-    const specs = Race.soloSpecs(this.settings.raceType === 'touge' && this.world.routes.length ? 1 : AI.gridSize - 1, this.settings.loadout).slice().sort((a, b) => a.grid - b.grid);
+    const specs = Race.soloSpecs(this.settings.raceType === 'touge' && this.world.routes.length ? 1 : isSolo(this.settings.raceType) ? 0 : AI.gridSize - 1, this.settings.loadout).slice().sort((a, b) => a.grid - b.grid);
     return specs.map((sp) => ({
       place: sp.grid + 1,
       name: sp.kind === 'player' ? this.settings.name : sp.name,
@@ -1556,6 +1617,20 @@ class Game {
       m.message = '';
       this.audio.ui('lap');
       this.haptics.pulse(0.9, 1, m.winner === 'you' ? 0.7 : 0.35);
+      this.timeScale = 0.35;
+      this.driftScore = 0;
+      saveSettings(this.settings);
+      return;
+    }
+    const m8 = this.run8;
+    if (m8 && isSolo(m8.kind)) {
+      if (m8.kind === 'drift' && this.driftScore > 40) m8.score += this.driftScore;
+      const r = medalOf(m8, this.world, this.race.targetLaps, p.lap.best);
+      const bonus = (r.medal ? MEDAL_BONUS[r.medal] : 80) + (m8.kind === 'drift' ? m8.score / 12 : 0);
+      this.earn(bonus);
+      this.hud.pop(r.medal ? `${r.medal.toUpperCase()} MEDAL` : 'FINISHED', `${MODE_NAMES[m8.kind]}${r.value ? ` · ${r.value}` : ''} · +${Math.round(bonus)} SP`, !!r.medal, 3.2);
+      this.audio.ui('lap');
+      this.haptics.pulse(0.9, 1, r.medal === 'gold' ? 0.7 : 0.35);
       this.timeScale = 0.35;
       this.driftScore = 0;
       saveSettings(this.settings);
@@ -2563,6 +2638,7 @@ class Game {
       c.updateProjectionMatrix();
     } else if (this.bench) this.benchCamera(dt);
     else if (this.state !== 'photo') this.rig.update(rp, s, dt, { x: pl ? a.lookX : 0, y: pl ? a.lookY : 0, back: pl && a.lookBack, side: pl ? a.lookSide : 0, mouse: pl ? a.mouseLook : null }, this.state === 'menu' ? (this.screens.showroom ? 'showroom' : 'home') : false);
+    this.rig.showroomShift = this.screens.current === 'garage' ? -0.05 : 0.24;
     // 4E: the Air One arrival shot: looking down from the helicopter at your car
     if (this.airCam > 0) {
       this.airCam -= dt;
@@ -2618,7 +2694,7 @@ class Game {
         ? ['Round', `${this.race.match.round} · ${this.race.match.youLead ? 'Lead' : 'Chase'}`]
         : rt
           ? ['To go', `${Math.max(0, (1 - Math.max(0, this.race.distanceOf(this.race.player))) * rt.len / 1000).toFixed(1)} km`]
-          : undefined;
+          : this.modeHud();
       this.hud.update(s, this.lap, this.settings.mph, dt, this.race.player.place, cars.length, this.lap.laps + (this.lap.running ? 1 : 0), this.race.targetLaps, lapText);
       this.hud.throttle = this.race.player.input.throttle;
       this.hud.drawMap(rp.x, rp.z, rp.yaw, Math.abs(s.speed), this.rivalBlips(), this.pview.mapIcons(this.icons), this.time, dt);
@@ -2628,8 +2704,15 @@ class Game {
         const pc = this.race.player;
         this.dline.update(pc.trackS, pc.s.speed, pc.onTrack && !this.race.freeRoam && !pc.finished && this.race.countdown <= 0, dt);
       }
+      this.updateModes();
       this.updatePursuitHud(dt);
       this.updateTags();
+      if (this.pendingPhoto && this.race.countdown <= 0 && this.state === 'playing') {
+        const drone = this.pendingPhoto === 'drone';
+        this.pendingPhoto = null;
+        this.enterPhoto();
+        if (drone) document.getElementById('photo')?.classList.add('min');
+      }
     }
     tSec = prof.add('hud', tSec);
 
@@ -3254,7 +3337,10 @@ class Game {
     } else if (this.driftScore > 0) {
       this.driftHold -= dt;
       if (this.driftHold <= 0) {
-        if (this.driftScore > 150) {
+        if (this.run8?.kind === 'drift' && this.driftScore > 40 && !this.race.player.finished && this.race.countdown <= 0) {
+          this.run8.score += this.driftScore;
+          this.hud.pop(`+${Math.round(this.driftScore).toLocaleString('en-US')}`, `Drift zone · ${Math.round(this.run8.score).toLocaleString('en-US')}`, true, 1.5);
+        } else if (this.driftScore > 150) {
           this.hud.pop(`+${Math.round(this.driftScore).toLocaleString('en-US')}`, 'Drift banked', true, 1.5);
           this.earn(this.driftScore / 8);
         }

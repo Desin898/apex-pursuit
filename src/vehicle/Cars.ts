@@ -96,9 +96,24 @@ export interface Loadout {
   rim: number | null;
   caliper: number | null;
   underglow: number | null;
+  /** 8C: colour saturation (1 = as painted, 0 = grey, up to 1.6) */
+  sat?: number | null;
+  /** 8C: reflections (1 = the finish's own, 0 = flat, up to 2) */
+  refl?: number | null;
+  /** 8C: a livery style (STYLES) and its colour */
+  style?: number | null;
+  styleColor?: number | null;
+  /** 8C: a print on the sides (PRINTS) */
+  print?: number | null;
 }
 
-export const defaultLoadout = (): Loadout => ({ edition: EDITIONS[0].id, paint: null, customColor: null, finish: null, rim: null, caliper: null, underglow: null });
+/** 8C: livery styles, drawn on the paint in car space (no textures, so they fit every car) */
+export const STYLES = ['None', 'Racing stripe', 'Twin stripes', 'Side stripe', 'Two-tone', 'Fade'];
+/** 8C: prints on the doors and sides */
+export const PRINTS = ['None', 'Race number', 'Speed lines', 'Checker'];
+export const STYLE_COLOURS = [0xf4f5f7, 0x15171b, 0xd61f2c, 0xf2b705, 0x2fc3cc, 0x3d6cff, 0x8b4dff, 0xff6a1a, 0x58c43a, 0xc0c4ca];
+
+export const defaultLoadout = (): Loadout => ({ edition: EDITIONS[0].id, paint: null, customColor: null, finish: null, rim: null, caliper: null, underglow: null, sat: null, refl: null, style: null, styleColor: null, print: null });
 
 /** An imported car as described by its pack (window.__APEX_CARS__ entries, minus the model data). */
 export interface ImportedCarInfo {
@@ -179,18 +194,52 @@ export interface CarLook {
   caliper: number;
   underglow: number;
   paintIndex: number; // nearest factory paint (for online colour clashes and minimap)
+  /** 8C: reflections multiplier, livery style and colour, print and the race number */
+  refl?: number;
+  style?: number;
+  styleColor?: number;
+  print?: number;
+  number?: number;
+}
+
+/** 8C: a colour with its saturation scaled (k = 1 keeps it) */
+export function saturate(color: number, k: number): number {
+  if (Math.abs(k - 1) < 1e-3) return color;
+  const r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const f = (c: number) => Math.max(0, Math.min(255, Math.round(l + (c - l) * k)));
+  return (f(r) << 16) | (f(g) << 8) | f(b);
+}
+
+/** 8B: a performance index and class letter for a car (Forza-style D … X) */
+export function perfOf(editionId: string): { pi: number; cls: string } {
+  const st = statsOf(editionId);
+  const pi = Math.round(Math.max(100, Math.min(999, 260 + 820 * (0.36 * st.power + 0.3 * st.topSpeed + 0.34 * st.grip) - 60 * st.weight)));
+  const cls = pi <= 500 ? 'D' : pi <= 600 ? 'C' : pi <= 700 ? 'B' : pi <= 800 ? 'A' : pi <= 900 ? 'S1' : pi <= 998 ? 'S2' : 'X';
+  return { pi, cls };
+}
+
+/** 8C: how rare an edition is, from what it takes to unlock */
+export function rarityOf(editionId: string): { name: string; tone: string } {
+  const u = editionById(editionId).unlock;
+  return u <= 0 ? { name: 'Common', tone: '#8fa5a8' } : u < 20000 ? { name: 'Rare', tone: '#3d8bff' } : u < 60000 ? { name: 'Epic', tone: '#a16bff' } : { name: 'Legendary', tone: '#ffb020' };
 }
 
 export function lookOf(l: Loadout): CarLook {
   const e = editionById(l.edition);
   const paintIndex = l.paint ?? e.paint;
   return {
-    color: l.customColor ?? (l.paint === null && e.color !== undefined ? e.color : PAINTS[paintIndex].color),
+    color: saturate(l.customColor ?? (l.paint === null && e.color !== undefined ? e.color : PAINTS[paintIndex].color), l.sat ?? 1),
     finish: l.finish ?? e.finish,
     rim: l.rim ?? e.rim,
     caliper: l.caliper ?? e.caliper,
     underglow: l.underglow ?? e.underglow,
     paintIndex,
+    refl: l.refl ?? 1,
+    style: l.style ?? 0,
+    styleColor: l.styleColor ?? STYLE_COLOURS[0],
+    print: l.print ?? 0,
+    number: e.number,
   };
 }
 

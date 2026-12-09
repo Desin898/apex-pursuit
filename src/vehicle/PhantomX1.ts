@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { conformGroundCards, groundCardGeometry, tyreShadeTexture } from './groundCards';
+import { addLivery, numberTexture, type LiveryUniforms } from './livery';
 import { addSnowLayer } from './carSnow';
 import { mainOnly } from '../core/layers';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -925,6 +926,7 @@ export class PhantomX1 {
     });
     addBeads(this.paint, 'paint-4g2', 'vNormalMapUv * vec2(3.2, 4.0)', false);
     addSnowLayer(this.paint);
+    this.lv = addLivery(this.paint);
     this.tailMat = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff1508, emissiveIntensity: 2.2 });
     this.reverseMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 0 });
     this.rimMat = (M.rim as THREE.MeshStandardMaterial).clone();
@@ -1232,9 +1234,55 @@ export class PhantomX1 {
     this.glow.visible = look.underglow !== 0;
     this.glowMat.color.setHex(look.underglow || 0x000000);
     this.glowMat.opacity = look.underglow ? 0.85 : 0;
+    // 8C: reflections, livery and print
+    const refl = look.refl ?? 1;
+    this.paint.envMapIntensity = 1.15 * refl;
+    this.paint.clearcoat = f.clearcoat * Math.min(1, refl);
+    this.paint.clearcoatRoughness = refl > 1 ? 0.04 / refl : 0.04 + (1 - refl) * 0.2;
+    this.paint.roughness = Math.min(1, f.roughness + Math.max(0, 1 - refl) * 0.25 - Math.max(0, refl - 1) * 0.12);
+    this.lv.uLvStyle.value = look.style ?? 0;
+    this.lv.uLvPrint.value = look.print ?? 0;
+    this.lv.uLvCol.value.setHex(look.styleColor ?? 0xffffff);
+    this.lvOn = (look.style ?? 0) > 0 || (look.print ?? 0) > 0;
+    if (this.lvOn) {
+      if (!this.lvSized) this.sizeLivery();
+      this.lv.uLvNum.value = numberTexture(look.number ?? 1);
+      this.trackLivery();
+    }
     this.look = look;
   }
   look: CarLook | null = null;
+  /** 8C: the livery layer on the paint */
+  private lv: LiveryUniforms;
+  private lvSized = false;
+  private lvOn = false;
+
+  /** 8C: the body's size in car space, for the livery masks (once) */
+  private sizeLivery(): void {
+    this.lvSized = true;
+    this.body.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(this.body.matrixWorld).invert();
+    const box = new THREE.Box3();
+    const tmp = new THREE.Box3();
+    const m4 = new THREE.Matrix4();
+    this.body.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || mesh.material !== this.paint) return;
+      const g = mesh.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      tmp.copy(g.boundingBox!).applyMatrix4(m4.multiplyMatrices(inv, mesh.matrixWorld));
+      box.union(tmp);
+    });
+    if (box.isEmpty()) return;
+    this.lv.uLvBox.value.set(Math.max(Math.abs(box.min.x), Math.abs(box.max.x)), box.min.y, box.max.y);
+    this.lv.uLvZ.value.set(box.min.z, box.max.z);
+  }
+  /** 8C: keep the livery's car space in step with the body (only while a livery is on) */
+  private trackLivery(): void {
+    if (!this.lvOn) return;
+    this.body.updateWorldMatrix(true, false);
+    this.lv.uCarInv.value.copy(this.body.matrixWorld).invert();
+  }
 
   setPaint(index: number): void {
     this.paintIndex = ((index % PAINTS.length) + PAINTS.length) % PAINTS.length;
@@ -1269,6 +1317,7 @@ export class PhantomX1 {
     const e = frameEuler(this.frame);
     this.root.position.set(pose.x, this.frame.y, pose.z);
     this.root.rotation.set(e.x, pose.yaw, e.z, 'YXZ');
+    this.trackLivery();
     // Sprung body: heave relative to the ground plane plus (slightly exaggerated) spring pitch and roll.
     this.body.position.y = L.bodyY;
     this.body.rotation.set(-L.bodyPitch, 0, L.bodyRoll, 'YXZ');

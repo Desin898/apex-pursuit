@@ -143,6 +143,46 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 ![The city map](docs/7d/city-map.jpg)
 ![Free roam](docs/7d/free-roam.jpg)
 
+## New in Phase 8: Forza-style home, garage, race types and driving line
+
+**Home as a tile board (8B).** The home screen is now a Forza-style board: a tab bar along the top (HOME · RACE ·
+CARS · ONLINE · PROGRESS, switched with Q / E, L1 / R1 or LB / RB, or a click), your car's class and performance
+index, your driver name and Speed Points on the right, and a 6 × 3 grid of big and small tiles under it. The colours
+are our own (deep teal glass, a colour band per kind of tile, a white frame on the tile in focus). Every tile does
+something: free roam or the Tokyo world map, quick race, race types, online, settings, music, garage, drift zone,
+photo mode and drone mode (free roam straight into photo mode, with the panel tucked away). Race lists every race type
+and the three venues; Cars has change car, paint & livery, wheels, performance and your editions (pick one with a
+click); Online and Progress show your room, Speed Points, next unlock, best lap and cars owned. Barn finds and online
+free roam show as "Later phase" and can't be picked yet.
+
+**Garage (8C).** Sections on the left with search (Exterior, Wheels & brakes, Lights, Performance, Change car,
+Driver, Game stats, Help, Settings), the car in the middle with its name and a rarity tag, and the tuning panel on the
+right: main metrics (acceleration, speed, controllability, strength, nitrous), paint swatches and a custom colour,
+**colour saturation** and **reflections** sliders, **body material** (gloss, metallic, pearl, matte), **style**
+(racing stripe, twin stripes, side stripe, two-tone, fade) with its own colour, **prints** (race-number roundels,
+speed lines, a chequered band), and **Random** / **Default**. An icon rail on the far right jumps between sections and
+stops or starts the turntable; drag across the car to turn it. Stripes and prints are drawn on the paint in the car's
+own space, so they fit the Phantom X1 and the imported cars alike.
+
+**Race types (8D).** Besides circuit, pursuit, sprint and touge: **Drift zone** (on your own, every drift held scores,
+the total earns a medal), **Time attack** (your best lap against the venue's par time), **Speed traps** (cameras on the
+three fastest points of the lap, the best speed through each counts, the average earns a medal) and **Elimination**
+(the full grid; each time the leader starts a lap, the last car is out). Gold, silver and bronze pay 900, 500 and 250
+Speed Points. These run offline; online races stay circuit or pursuit.
+
+**Driving line (8A).** Chevrons along the racing line ahead of you, as in Forza: blue where your speed is fine, yellow
+where you'll need to ease off, red where you must brake now. The colour comes from your speed, the safe speed at each
+chevron and the distance left to slow down, so arriving slower turns the red yellow, then blue. Works on the Proving
+Grounds, Hanagiri Pass and Tokyo. Settings → Driving line: Full, Braking only, Off.
+
+| | |
+|---|---|
+| ![](docs/8/home.jpg) | ![](docs/8/race-tab.jpg) |
+| ![](docs/8/cars-tab.jpg) | ![](docs/8/progress-tab.jpg) |
+| ![](docs/8/garage.jpg) | ![](docs/8/event-card.jpg) |
+| ![](docs/8/line-proving-grounds.jpg) | ![](docs/8/speed-trap.jpg) |
+| ![](docs/8/line-tokyo.jpg) | |
+
 ## New in Phase 7E: Tokyo's look, step by step
 
 Following the eight steps of the alley video (model → base colour → texture → shading → lighting → fog → rain →
