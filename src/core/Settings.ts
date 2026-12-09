@@ -11,6 +11,8 @@ export interface Settings {
   cameraShake: number; // 0..1
   /** 5E.1: Chase near camera height above the road, metres (Forza Horizon's is about 1.75) */
   chaseHeight: number;
+  /** 7E: Tokyo: stream Google's Photorealistic 3D Tiles as the backdrop (needs your API key) */
+  googleTiles: boolean;
   quality: Quality;
   qualityChosen: boolean; // true once the player picks a preset (stops auto-adjust)
   volume: number; // 0..1
@@ -113,6 +115,7 @@ export const defaults: Settings = {
   manual: false,
   cameraShake: reducedMotion ? 0.25 : 1,
   chaseHeight: 1.75,
+  googleTiles: false,
   quality: 'high',
   qualityChosen: false,
   volume: 0.8,

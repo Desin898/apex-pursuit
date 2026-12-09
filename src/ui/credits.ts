@@ -2,6 +2,11 @@
 // While the sky pano (CC-BY-NC-SA-4.0) is in the game, the game must stay non-commercial.
 export const CREDITS: { what: string; line: string; url: string }[] = [
   {
+    what: 'Google 3D city (optional test)',
+    line: "Only when switched on with your own key: Google's Photorealistic 3D Tiles, streamed live and never stored. Google's logo and the data providers' credits are shown on screen while they are.",
+    url: 'https://developers.google.com/maps/documentation/tile/policies',
+  },
+  {
     what: 'Tokyo streets and terrain',
     line: 'Map data © OpenStreetMap contributors, available under the Open Database License (ODbL, https://www.openstreetmap.org/copyright). Ground heights from the Geospatial Information Authority of Japan (国土地理院) elevation tiles (https://maps.gsi.go.jp/development/ichiran.html).',
     url: 'https://www.openstreetmap.org/copyright',

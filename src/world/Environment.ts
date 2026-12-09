@@ -906,10 +906,10 @@ export class Environment {
     if (!this.streaks.visible) return;
     let n = 0;
     const max = 96;
-    const put = (lx: number, ly: number, lz: number, r: number, g: number, b: number, width: number) => {
+    const put = (lx: number, ly: number, lz: number, r: number, g: number, b: number, width: number, g0 = 0) => {
       if (n >= max) return;
-      // where the mirror image of the light meets the road, seen from the camera
-      const t = cam.y / (cam.y + ly);
+      // where the mirror image of the light meets the road, seen from the camera (g0: the road's height)
+      const t = (cam.y - g0) / (cam.y - g0 + ly - g0);
       const px = cam.x + (lx - cam.x) * t;
       const pz = cam.z + (lz - cam.z) * t;
       const dx = px - cam.x;
@@ -930,6 +930,11 @@ export class Environment {
       n++;
     };
     const lampK = p.pools * p.wet * 0.55 * this.streakScale;
+    // 7E: Tokyo's street lamps streak across the wet road too
+    if (this.v.city && lampK > 0) {
+      const g0 = groundHeight(cam.x, cam.z);
+      for (const h of this.v.city.nearLamps(cam.x, cam.z, 36)) put(h.x, h.y, h.z, 1.0 * lampK, 0.8 * lampK, 0.55 * lampK, 1.3, g0);
+    }
     if (lampK > 0) for (let k = 0; k < Math.min(near.length, 40); k++) {
       const h = heads[near[k].i];
       put(h.x, h.y, h.z, 1.0 * lampK, 0.78 * lampK, 0.5 * lampK, 1.4);

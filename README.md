@@ -130,6 +130,51 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 7D: Tokyo free roam and the city map
+
+- **Free roam** (home menu, on Tokyo): the whole map is yours, no circuit to keep to. R sets the car back on its
+  wheels where it is. The event panel names the neighbourhood you're in (25 of them, Shibuya to Kagurazaka).
+- **City map** (G, the touchpad, or D-pad down): the streets of Shibuya, Shinjuku and Minato drawn from
+  OpenStreetMap, the neighbourhood names, the race circuit and you. Click (or ✕ / A) to drop a waypoint, right-click
+  (or □ / X) to clear it, wheel or triggers to zoom. The game waits behind it.
+- **Waypoint:** a yellow beam of light on the spot, and a pin on the minimap (held at the edge when it's far away).
+- **Minimap:** the city's street map under the circuit in Tokyo, in races too.
+
+![The city map](docs/7d/city-map.jpg)
+![Free roam](docs/7d/free-roam.jpg)
+
+## New in Phase 7E: Tokyo's look, step by step
+
+Following the eight steps of the alley video (model → base colour → texture → shading → lighting → fog → rain →
+post), as real-time effects for the whole city:
+
+1. **Model:** road markings from OpenStreetMap (centre lines, solid yellow on main roads, lane dividers, edge lines,
+   6,679 zebra crossings) and 2,964 traffic signals at OSM's signal points; fuller street trees.
+2. **Base colour:** darker asphalt, light pavers, grass.
+3. **Texture:** cracks, repair patches, oil stains and manhole covers on the asphalt; pavers in a running bond; worn
+   paint; grime at the foot of the walls and streaks down the facades.
+4. **Shading:** glass that reflects; in the rain the ground soaks dark, puddles gather and mirror the lights, facades
+   go glossy.
+5. **Lighting:** the street lamps' light streaks across the wet road; homes show the blue flicker of a TV now and
+   then; the traffic signals run a real cycle (the two directions take turns).
+6. **Fog:** a glow round every lamp and a cone of light under it, stronger in rain and haze.
+7. **Rain:** the city's lamps light the falling rain.
+8. **Post:** the existing bloom, grade and grain, which the glowing lamps now feed.
+
+Also fixed: the speckle on building fronts (the window pattern was worked out from world coordinates too big for a
+GPU float; it now measures from each building's own origin), and facade slivers that bled into each other in the
+atlas (strips too thin for detail get their average colour instead).
+
+| | Before | After |
+|---|---|---|
+| Dusk | ![](docs/7e/dusk-before.jpg) | ![](docs/7e/dusk-after.jpg) |
+| Night, rain | ![](docs/7e/night-rain-before.jpg) | ![](docs/7e/night-rain-after.jpg) |
+
+**Google 3D city (test):** Settings › Google 3D city streams Google's Photorealistic 3D Tiles as Tokyo's backdrop
+with your own Map Tiles API key (it stays in your browser). Google's terms forbid saving the tiles or building
+anything from them, so the game keeps its own city for roads, heights and walls and only draws Google's mesh, with
+Google's logo and the data credits on screen. If the tiles don't load, the game's own city stays.
+
 ## New in Phase 7C: Tokyo looks the part (2025 data, light, expressways, night)
 
 - **Newer buildings:** the 2025 PLATEAU models of Shibuya, Shinjuku and Minato wards replace the

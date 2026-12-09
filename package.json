@@ -13,6 +13,7 @@
     "build:play": "node build.mjs --play"
   },
   "dependencies": {
+    "3d-tiles-renderer": "^0.5.4",
     "three": "^0.170.0",
     "ws": "^8.23.0"
   },

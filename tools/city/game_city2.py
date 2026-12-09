@@ -18,7 +18,7 @@ Outputs: <out>/city/c_<cx>_<cz>.js and <out>/tokyo.data.ts
 """
 import json, glob, os, sys, math, base64, io
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 import shapely
 from shapely.geometry import Polygon, LineString
 from shapely.ops import unary_union
@@ -307,7 +307,10 @@ def add_piece(b, idx):
     seed = (idx * 2654435761) % 251
     A = np.zeros((len(P), 4), np.uint8)
     A[:, 0] = np.round(sky * 255); A[:, 1] = b['use']; A[:, 2] = seed; A[:, 3] = int(round(sh * 20))
-    base = np.full(len(P), int(round(ymin * 8)), np.int16)
+    # 7E: the building's own origin (base height, and the middle of its footprint), 1/8 m: the shader
+    # measures windows from here (world coordinates are too big to be precise in a GPU float)
+    org = np.array([round(ymin * 8), round(float(P[:, 0].mean()) * 8), round(float(P[:, 2].mean()) * 8)], np.int16)
+    base = np.tile(org, (len(P), 1))
     cen = P[tri].mean(1)
     kx = np.floor(cen[:, 0] / CH).astype(int); kz = np.floor(cen[:, 2] / CH).astype(int)
     for k in np.unique(kx * 4096 + kz):
@@ -528,7 +531,7 @@ for (cx, cz) in keys:
     # plain (untextured) buildings, decks, piers
     if c['o']:
         mesh('o', [p['P'] for p in c['o']], [p['I'] for p in c['o']],
-             [('A', np.concatenate([p['A'] for p in c['o']])), ('B', np.concatenate([p['B'] for p in c['o']])[:, None])])
+             [('A', np.concatenate([p['A'] for p in c['o']])), ('B', np.concatenate([p['B'] for p in c['o']]))])
     # textured: the walls cut out of the photos into one atlas
     atlas_b64 = ''
     if c['b']:
@@ -556,7 +559,32 @@ for (cx, cz) in keys:
                 hgt = Q[:, :, 1].mean() - ground(Q[:, :, 0].mean(), Q[:, :, 2].mean())
                 wgt = (0.35 if ny > 0.7 else 1.0) * (0.3 + 0.7 * sky) * (1.0 if hgt < 20 else 0.75 if hgt < 50 else 0.55)
                 isl.append([pi, m, p['src'], p['tex'], x0, y0, x1, y1, max(dens, 0.05), wgt])
-        PAD = 1
+        PAD = 2
+        # 7E: slivers (a wall cut into strips too thin to show any detail at this sharpness) get a
+        # flat colour from a palette instead of their own bit of photo: they were the speckle
+        def first_d():
+            lo, hi = 0.2, 12.0
+            for _ in range(18):
+                mid = (lo + hi) / 2
+                a = 0
+                for it in isl:
+                    k = min(1.0, mid * it[9] / it[8])
+                    a += ((it[6] - it[4]) * k + 2 * PAD) * ((it[7] - it[5]) * k + 2 * PAD)
+                if a > 0.8 * ATLAS * ATLAS: hi = mid
+                else: lo = mid
+            return lo
+        d0 = first_d()
+        big, small = [], []
+        for it in isl:
+            k = min(1.0, d0 * it[9] / it[8])
+            ((big if (it[6] - it[4]) * k >= 5 and (it[7] - it[5]) * k >= 5 else small)).append(it)
+        isl = big
+        SW = 16; PAL = 6  # 6x6x6 colours, 16 px swatches, in a 288 x 192 block at the bottom right
+        def swatch_uv(col):
+            q = np.clip(np.round(np.asarray(col) / 255 * (PAL - 1)), 0, PAL - 1).astype(int)
+            k = q[0] * PAL * PAL + q[1] * PAL + q[2]
+            sx0 = ATLAS - 18 * SW + (k % 18) * SW; sy0 = ATLAS - 12 * SW + (k // 18) * SW
+            return (sx0 + SW / 2) / ATLAS, (sy0 + SW / 2) / ATLAS
         def sizes(d):
             out = []
             for it in isl:
@@ -568,7 +596,7 @@ for (cx, cz) in keys:
         for _ in range(22):
             mid = (lo + hi) / 2
             a = sum((w + 2 * PAD) * (h + 2 * PAD) for w, h in sizes(mid))
-            if a > 0.8 * ATLAS * ATLAS: hi = mid
+            if a > 0.8 * ATLAS * ATLAS - 18 * 12 * SW * SW: hi = mid
             else: lo = mid
         d = lo
         while True:
@@ -579,7 +607,7 @@ for (cx, cz) in keys:
                 w, h = sz[i][0] + 2 * PAD, sz[i][1] + 2 * PAD
                 if w > ATLAS: w = ATLAS
                 if x + w > ATLAS: x = 0; y += rowh; rowh = 0
-                if y + h > ATLAS: ok = False; break
+                if y + h > ATLAS or (y + h > ATLAS - 12 * SW and x + w > ATLAS - 18 * SW): ok = False; break
                 place[i] = (x, y); x += w; rowh = max(rowh, h)
             if ok: break
             d *= 0.92
@@ -602,11 +630,24 @@ for (cx, cz) in keys:
             uvp = p['UV'][vids] * [W, Hh]
             newUV[pi][vids, 0] = (ax + PAD + (uvp[:, 0] - x0) / sx) / ATLAS
             newUV[pi][vids, 1] = (ay + PAD + (uvp[:, 1] - y0) / sy) / ATLAS
+        # the palette swatches, and the slivers pointed at their average colour
+        dr = ImageDraw.Draw(atlas)
+        for k in range(PAL ** 3):
+            r_, g_, b_ = k // (PAL * PAL), (k // PAL) % PAL, k % PAL
+            sx0 = ATLAS - 18 * SW + (k % 18) * SW; sy0 = ATLAS - 12 * SW + (k // 18) * SW
+            dr.rectangle([sx0, sy0, sx0 + SW - 1, sy0 + SW - 1], fill=(int(r_ * 255 / (PAL - 1)), int(g_ * 255 / (PAL - 1)), int(b_ * 255 / (PAL - 1))))
+        for it in small:
+            pi, m, src, tx, x0, y0, x1, y1 = it[:8]
+            img = tex_img(src, tx)
+            col = img.crop((x0, y0, max(x1, x0 + 1), max(y1, y0 + 1))).resize((1, 1), Image.BOX).getpixel((0, 0))
+            u, v = swatch_uv(col)
+            vids = np.unique(c['b'][pi]['I'][m].ravel())
+            newUV[pi][vids, 0] = u; newUV[pi][vids, 1] = v
         bio = io.BytesIO(); atlas.save(bio, 'WEBP', quality=76, method=4); atlas_b64 = base64.b64encode(bio.getvalue()).decode()
         UVq = np.clip(np.round(np.concatenate(newUV) * 65535), 0, 65535).astype(np.uint16)
         mesh('b', [p['P'] for p in c['b']], [p['I'] for p in c['b']],
-             [('X', UVq), ('A', np.concatenate([p['A'] for p in c['b']])), ('B', np.concatenate([p['B'] for p in c['b']])[:, None])])
-        meta['density'] = round(d, 2); meta['islands'] = len(isl)
+             [('X', UVq), ('A', np.concatenate([p['A'] for p in c['b']])), ('B', np.concatenate([p['B'] for p in c['b']]))])
+        meta['density'] = round(d, 2); meta['islands'] = len(isl); meta['slivers'] = len(small)
     if c['mk']:
         # 7E: road markings: flat quads (colour 0 white, 1 yellow)
         Q = np.concatenate([m[0] for m in c['mk']]); col = np.repeat(np.array([m[1] for m in c['mk']], np.uint8), 4)

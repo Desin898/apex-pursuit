@@ -177,6 +177,26 @@ export class CityView {
     };
   }
 
+  /** 7E: Google's 3D Tiles are showing: hide our own ground, buildings, paint and trees (lamps,
+   *  signals and the walls you hit stay) */
+  private backdrop = false;
+  setBackdrop(on: boolean): void {
+    this.backdrop = on;
+    this.group.traverse((o) => {
+      if (o.userData.cityPart) o.visible = !on;
+    });
+  }
+  /** which of a chunk's meshes are 'the city itself' (hidden behind Google's tiles) */
+  private markParts(grp: THREE.Group): void {
+    const keep = new Set<THREE.Material>([this.lampMat, this.lampHeadMat, this.poolMat, this.sigLampMat, this.haloMat, this.coneMat]);
+    for (const o of grp.children) {
+      const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (!mat || keep.has(mat)) continue;
+      o.userData.cityPart = true;
+      o.visible = !this.backdrop;
+    }
+  }
+
   /** 7C: the time of day's lights (Environment's preset: windows, signs, lamps, pools) */
   setLights(windows: number, signs: number, lamps: number, pools: number, haze = 0): void {
     const night = Math.max(0, Math.min(1, (lamps - 3.0) / 2.6));
@@ -185,7 +205,7 @@ export class CityView {
     this.glowU.uGlow.value = night * (0.45 + 0.8 * haze);
     this.glowU.uCone.value = night * (0.05 + 0.3 * haze);
     this.u.uNight.value = night;
-    this.u.uWin.value = 0.1 + night * 0.9 + Math.max(0, windows - 3.6) * 0.2;
+    this.u.uWin.value = 0.08 + night * 0.62 + Math.max(0, windows - 3.6) * 0.15;
     this.u.uSigns.value = signs;
     this.lampHeadMat.emissiveIntensity = lamps > 3.1 ? lamps * 0.9 : 0.2;
     const pk = Math.max(pools, night * 0.8);
@@ -581,6 +601,7 @@ export class CityView {
       for (const c of cells) for (const i of c) list[k++] = i;
       walls = { segs, start, list };
     }
+    this.markParts(grp);
     this.group.add(grp);
     this.chunks.set(raw.id, { key: raw.id, cx, cz, group: grp, walls, disposables: disp });
   }
@@ -676,9 +697,10 @@ function cityAttrs(g: THREE.BufferGeometry, A: ArrayLike<number> | undefined, B:
   const n = g.attributes.position.count;
   const a = A ? new Uint8Array((A as Uint8Array).buffer.slice(0)) : new Uint8Array(n * 4).fill(200);
   g.setAttribute('cityA', new THREE.BufferAttribute(a, 4, false));
-  const b = new Float32Array(n);
-  if (B) for (let i = 0; i < n; i++) b[i] = B[i] / 8;
-  g.setAttribute('cityB', new THREE.BufferAttribute(b, 1));
+  // 7E: base height and footprint middle (x, z) of the building each vertex belongs to
+  const b = new Float32Array(n * 3);
+  if (B) for (let i = 0; i < n * 3; i++) b[i] = B[i] / 8;
+  g.setAttribute('cityB', new THREE.BufferAttribute(b, 3));
 }
 
 /**
@@ -698,8 +720,10 @@ function cityShader(mat: THREE.MeshStandardMaterial, u: CityView['u'], plain: bo
         '#include <common>',
         `#include <common>
 attribute vec4 cityA;
-attribute float cityB;
+attribute vec3 cityB;
 varying vec3 vCityW;
+varying vec3 vLoc;
+varying vec3 vRel;
 varying float vCitySky;
 varying float vCityBase;
 varying float vCityStorey;
@@ -714,7 +738,10 @@ vCitySky = cityA.x / 255.0;
 vCityUse = cityA.y;
 vCitySeed = cityA.z;
 vCityStorey = max(2.6, cityA.w / 20.0);
-vCityBase = cityB;`,
+vCityBase = cityB.x;
+// measured from the building's own origin and from the camera: small numbers, precise on any GPU
+vLoc = vCityW - vec3(cityB.y, cityB.x, cityB.z);
+vRel = vCityW - cameraPosition;`,
       );
     sh.fragmentShader = sh.fragmentShader
       .replace(
@@ -726,6 +753,8 @@ uniform float uWin;
 uniform float uWet;
 uniform float uTime;
 varying vec3 vCityW;
+varying vec3 vLoc;
+varying vec3 vRel;
 varying float vCitySky;
 varying float vCityBase;
 varying float vCityStorey;
@@ -742,7 +771,7 @@ vec3 cityNeon(float h) {
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 {
-  vec3 fn = normalize(cross(dFdx(vCityW), dFdy(vCityW)));
+  vec3 fn = normalize(cross(dFdx(vRel), dFdy(vRel)));
   float wall = 1.0 - smoothstep(0.3, 0.6, abs(fn.y));
   float use = vCityUse;
   ${plain ? 'float lum0 = 0.5;' : 'float lum0 = dot(texture(map, vMapUv, 3.0).rgb, vec3(0.3, 0.55, 0.15)); // blurred: the shape of the photo\'s windows, not its grain'}
@@ -758,21 +787,22 @@ vec3 cityNeon(float h) {
   if (use > 3.5) totalEmissiveRadiance += diffuseColor.rgb * 0.06 * (1.0 - uNight * 0.7);
   // 7E: grime: dirt at the foot of the walls, streaks running down from ledges; rain darkens and wets it
   if (wall > 0.01) {
-    float hy0 = vCityW.y - vCityBase;
+    float hy0 = vLoc.y;
     vec2 tg0 = vec2(-fn.z, fn.x);
-    float al0 = dot(vCityW.xz, normalize(tg0 + 1e-5));
-    float streak = cityHash(vec3(floor(al0 * 2.3), 5.0, vCitySeed)) * (0.6 + 0.4 * fract(sin(hy0 * 0.11 + al0) * 43.0));
+    float al0 = dot(vLoc.xz, normalize(tg0 + 1e-5));
+    float cs = floor(al0 * 1.6);
+    float streak = cityHash(vec3(cs, 5.0, vCitySeed)) * (0.65 + 0.35 * sin(hy0 * 0.3 + cs * 1.7));
     float grime = ${plain ? '0.2' : '0.1'} * streak * smoothstep(0.55, 1.0, streak) + 0.16 * (1.0 - smoothstep(0.0, 1.4, hy0));
     diffuseColor.rgb *= 1.0 - grime * wall;
   }
   diffuseColor.rgb *= mix(1.0, 0.74, uWet * wall);
   roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.45, uWet);
   if (use < 3.5 && wall > 0.01) {
-    float hy = vCityW.y - vCityBase;
+    float hy = vLoc.y;
     float fl = floor(hy / vCityStorey);
     float fy = fract(hy / vCityStorey);
     vec2 tg = vec2(-fn.z, fn.x);
-    float al = dot(vCityW.xz, normalize(tg + 1e-5));
+    float al = dot(vLoc.xz, normalize(tg + 1e-5));
     float colw = use > 1.5 ? 2.2 : 3.2;
     float ci = floor(al / colw);
     float fx = fract(al / colw);
@@ -796,8 +826,9 @@ vec3 cityNeon(float h) {
     vec3 wc = (use > 1.5 && h2 > 0.35 ? vec3(0.72, 0.86, 1.0) : vec3(1.0, 0.74, 0.44)) * (0.3 + 0.6 * h2);
     ${plain ? `float lit = mix(step(h1, prob) * win, prob * 0.32 * wall, far) * step(0.5, fl);` : `// photo walls: whole stretches of a floor are lit (a block ~7 m wide), through the photo's own windows
     float hb = cityHash(vec3(floor(al / 7.0), fl, vCitySeed));
-    float dm = smoothstep(0.24, 0.07, dot(texture(map, vMapUv, 1.0).rgb, vec3(0.3, 0.55, 0.15)));
-    float lit = mix(step(hb, prob * 1.2) * dm, prob * 0.3, far) * wall * step(0.5, fl);
+    // (the photo's dark parts only nudge it: its grain must not show, so a smooth window grid does the shape)
+    float dm = 0.55 + 0.6 * smoothstep(0.3, 0.1, lum0);
+    float lit = mix(step(hb, prob * 1.2) * win * dm, prob * 0.3, far) * wall * step(0.5, fl);
     dark = 1.0;`}
     dark = mix(dark, 0.7, far);
     // homes: now and then the blue flicker of a TV

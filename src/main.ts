@@ -24,6 +24,7 @@ import { Menu, MenuPage } from './ui/Menu';
 import { renderCards } from './ui/CardRenders';
 import { artUrl, assetUrl } from './ui/art';
 import { CityMap } from './ui/CityMap';
+import { GoogleTiles, googleKey, setGoogleKey } from './world/tokyo/GoogleTiles';
 import { districtAt, TOKYO_MAP_BOUNDS } from './world/tokyo/districts';
 import { Screens } from './ui/Screens';
 import { defaultLoadout, DriverAids, EDITIONS, lookFromPaint, lookOf, modelOf, tunedVehicle } from './vehicle/Cars';
@@ -114,6 +115,10 @@ class Game {
   private cityMap: CityMap | null = this.world.venue.look === 'city' ? new CityMap(this.world) : null;
   private cityInit = this.initCity();
   private beam: THREE.Group | null = null;
+  /** 7E: Google's 3D Tiles as Tokyo's backdrop (a test, off unless switched on with a key) */
+  private gTiles: GoogleTiles | null = null;
+  private gShown = false;
+  private gWarned = false;
   private district = '';
   private menu = new Menu();
   private screens: Screens;
@@ -249,6 +254,7 @@ class Game {
 
     this.visuals = buildWorld(this.scene, this.renderer, this.world);
     this.env = new Environment(this.scene, this.renderer, this.world, this.visuals);
+    setTimeout(() => this.applyGoogle(), 0); // 7E: Google's 3D Tiles, if switched on with a key
     // 4G.3: thunder with the lightning: a crack on every flash, the boom and the rumble, and the
     // controller shaking in time with them. Races only (the menus stay quiet).
     this.env.sky.onStrike = (dist, strokes, amp) => {
@@ -1664,6 +1670,42 @@ class Game {
     return true;
   }
 
+  /** 7E: switch Google's 3D Tiles on or off (Tokyo, with a key) */
+  private applyGoogle(): void {
+    const on = !!this.cityMap && this.settings.googleTiles && !!googleKey();
+    if (on && !this.gTiles) this.gTiles = new GoogleTiles(googleKey(), this.scene);
+    if (!on && this.gTiles) {
+      this.gTiles.dispose();
+      this.gTiles = null;
+    }
+    this.gShown = false;
+    this.gWarned = false;
+    this.visuals.city?.setBackdrop(false);
+  }
+
+  /** 7E: a small box to paste the key into (kept on this device only, never in the settings file) */
+  private askGoogleKey(): void {
+    const box = document.createElement('div');
+    box.id = 'google-key';
+    box.innerHTML = `<div><b>Google Maps API key</b>
+      <p>Map Tiles API key with billing on (the first 1,000 sessions a month are free). It stays in this browser.</p>
+      <input type="text" spellcheck="false" autocomplete="off" placeholder="AIza…">
+      <div class="row"><button data-k="save">Save</button><button data-k="clear">Clear</button><button data-k="cancel">Cancel</button></div></div>`;
+    document.body.appendChild(box);
+    const input = box.querySelector('input')!;
+    input.value = googleKey();
+    input.focus();
+    const close = () => {
+      box.remove();
+      this.applyGoogle();
+      if (this.menu.isOpen) this.menu.render();
+    };
+    box.addEventListener('keydown', (e) => e.stopPropagation(), true);
+    box.querySelector('[data-k=save]')!.addEventListener('click', () => (setGoogleKey(input.value.trim()), close()));
+    box.querySelector('[data-k=clear]')!.addEventListener('click', () => (setGoogleKey(''), close()));
+    box.querySelector('[data-k=cancel]')!.addEventListener('click', close);
+  }
+
   private openCityMap(): void {
     const m = this.cityMap;
     if (!m || this.state !== 'playing') return;
@@ -1867,6 +1909,25 @@ class Game {
         { label: 'Traction control', value: () => (s.tractionControl ? 'On' : 'Off'), adjust: () => ((s.tractionControl = !s.tractionControl), done()) },
         { label: 'Braking assist', value: () => (s.brakeAssist ? 'On' : 'Off'), adjust: () => ((s.brakeAssist = !s.brakeAssist), done()) },
         { label: 'Gearbox', value: () => (s.manual ? 'Manual' : 'Automatic'), adjust: () => ((s.manual = !s.manual), done()) },
+        ...(this.cityMap
+          ? [
+              {
+                label: 'Google 3D city (test)',
+                value: () => (s.googleTiles ? (googleKey() ? 'On' : 'On (no key)') : 'Off'),
+                adjust: () => {
+                  s.googleTiles = !s.googleTiles;
+                  if (s.googleTiles && !googleKey()) this.hud.toast('Add your Google Maps API key below first');
+                  this.applyGoogle();
+                  done();
+                },
+              },
+              {
+                label: 'Google Maps API key',
+                value: () => (googleKey() ? 'Set (…' + googleKey().slice(-4) + ')' : 'Not set'),
+                accept: () => this.askGoogleKey(),
+              },
+            ]
+          : []),
         { label: 'Chase camera height', value: () => `${(s.chaseHeight ?? 1.75).toFixed(2)} m`, adjust: (d) => ((s.chaseHeight = Math.round(clamp((s.chaseHeight ?? 1.75) + d * 0.05, 1.2, 2.6) * 100) / 100), done()) },
         { label: 'Camera shake', value: () => pct(s.cameraShake), adjust: (d) => ((s.cameraShake = step(s.cameraShake, d, 0, 1, 0.25)), done()) },
         {
@@ -2914,6 +2975,19 @@ class Game {
     if (this.state === 'menu' || !this.race) this.env.setAuroraLocal(1);
     else this.env.setAuroraLocal(auroraAt(this.world, this.auroraStretches, this.race.player.trackIndex));
     this.env.update(this.state === 'paused' ? 0 : dt, this.time, this.rig.camera, list, this.carVisuals[0]?.root ?? null, this.renderer.getPixelRatio());
+    if (this.gTiles) {
+      this.gTiles.update(this.rig.camera, this.renderer, dt);
+      // our own city stays until Google's tiles actually arrive (and comes back if they can't)
+      const show = this.gTiles.loaded;
+      if (show !== this.gShown) {
+        this.gShown = show;
+        this.visuals.city?.setBackdrop(show);
+      }
+      if (this.gTiles.error && !this.gTiles.loaded && !this.gWarned) {
+        this.gWarned = true;
+        this.hud.toast(`Google 3D Tiles didn't load (${this.gTiles.error}): showing the game's own city`);
+      }
+    }
     // 5D: snow settles on the cars while it snows
     updateCarSnow(this.state === 'playing' || this.state === 'results' ? dt : 0, this.snowFall(), this.physics.s.speed);
     this.updateRain(dt, live);
