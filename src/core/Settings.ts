@@ -13,6 +13,8 @@ export interface Settings {
   chaseHeight: number;
   /** 7E: Tokyo: stream Google's Photorealistic 3D Tiles as the backdrop (needs your API key) */
   googleTiles: boolean;
+  /** 8A: the Forza-style driving line: full, braking only, or off */
+  drivingLine: 'full' | 'braking' | 'off';
   quality: Quality;
   qualityChosen: boolean; // true once the player picks a preset (stops auto-adjust)
   volume: number; // 0..1
@@ -116,6 +118,7 @@ export const defaults: Settings = {
   cameraShake: reducedMotion ? 0.25 : 1,
   chaseHeight: 1.75,
   googleTiles: false,
+  drivingLine: 'full',
   quality: 'high',
   qualityChosen: false,
   volume: 0.8,

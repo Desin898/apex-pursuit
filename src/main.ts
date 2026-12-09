@@ -24,6 +24,7 @@ import { Menu, MenuPage } from './ui/Menu';
 import { renderCards } from './ui/CardRenders';
 import { artUrl, assetUrl } from './ui/art';
 import { CityMap } from './ui/CityMap';
+import { DrivingLine } from './world/DrivingLine';
 import { GoogleTiles, googleKey, setGoogleKey } from './world/tokyo/GoogleTiles';
 import { districtAt, TOKYO_MAP_BOUNDS } from './world/tokyo/districts';
 import { Screens } from './ui/Screens';
@@ -115,6 +116,8 @@ class Game {
   private cityMap: CityMap | null = this.world.venue.look === 'city' ? new CityMap(this.world) : null;
   private cityInit = this.initCity();
   private beam: THREE.Group | null = null;
+  /** 8A: the Forza-style driving line (chevrons ahead, blue → yellow → red) */
+  private dline: DrivingLine | null = null;
   /** 7E: Google's 3D Tiles as Tokyo's backdrop (a test, off unless switched on with a key) */
   private gTiles: GoogleTiles | null = null;
   private gShown = false;
@@ -1328,6 +1331,9 @@ class Game {
     this.hud.kickerText = roam ? 'Free roam · G for the map' : rt ? (this.race.match ? 'Touge battle' : 'Sprint event') : '';
     this.hud.setEvent(kind, this.eventName(), sub);
     this.hud.setRacingLine(this.race.line);
+    if (!this.dline) this.dline = new DrivingLine(this.world, this.race.line, this.scene);
+    else this.dline.setLine(this.race.line);
+    this.dline.mode = this.settings.drivingLine ?? 'full';
     this.boardT = 1;
   }
 
@@ -1928,6 +1934,16 @@ class Game {
               },
             ]
           : []),
+        {
+          label: 'Driving line',
+          value: () => ({ full: 'Full', braking: 'Braking only', off: 'Off' })[s.drivingLine ?? 'full'],
+          adjust: (d) => {
+            const o = ['full', 'braking', 'off'] as const;
+            s.drivingLine = o[(o.indexOf(s.drivingLine ?? 'full') + d + 3) % 3];
+            if (this.dline) this.dline.mode = s.drivingLine;
+            done();
+          },
+        },
         { label: 'Chase camera height', value: () => `${(s.chaseHeight ?? 1.75).toFixed(2)} m`, adjust: (d) => ((s.chaseHeight = Math.round(clamp((s.chaseHeight ?? 1.75) + d * 0.05, 1.2, 2.6) * 100) / 100), done()) },
         { label: 'Camera shake', value: () => pct(s.cameraShake), adjust: (d) => ((s.cameraShake = step(s.cameraShake, d, 0, 1, 0.25)), done()) },
         {
@@ -2608,6 +2624,10 @@ class Game {
       this.hud.drawMap(rp.x, rp.z, rp.yaw, Math.abs(s.speed), this.rivalBlips(), this.pview.mapIcons(this.icons), this.time, dt);
       this.updateBoard(dt);
       this.updateRoam();
+      if (this.dline) {
+        const pc = this.race.player;
+        this.dline.update(pc.trackS, pc.s.speed, pc.onTrack && !this.race.freeRoam && !pc.finished && this.race.countdown <= 0, dt);
+      }
       this.updatePursuitHud(dt);
       this.updateTags();
     }
