@@ -7036,7 +7036,7 @@ vGroundWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`),n.fragmentShader=n.
             reflectedLight.indirectDiffuse *= mix(0.22, 1.0, sky);
             reflectedLight.indirectSpecular *= mix(0.45, 1.0, sky);
             reflectedLight.directDiffuse *= mix(0.6, 1.0, sky);
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * gn * gn * 12.0 * uGLNight;
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * gn * gn * 14.0 * uGLNight;
           }
         }`).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
         #ifdef USE_FAR_SHADOW

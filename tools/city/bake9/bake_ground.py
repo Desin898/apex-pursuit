@@ -67,6 +67,26 @@ def glow_lights(cx, cz):
     return n
 
 
+def lower_covered_lamps(sc):
+    """a lamp whose head is in or above an expressway deck (the street runs under it) would light
+    nothing below: put its light just under whatever is over the pavement there"""
+    from mathutils import Vector
+    dg = bpy.context.evaluated_depsgraph_get()
+    n = 0
+    for o in sc.objects:
+        if o.type != 'LIGHT' or not o.name.startswith('lamp'):
+            continue
+        base = o.location.copy()
+        base.z -= 7.6 - 1.0  # one metre above the pavement
+        hit, loc, nrm, idx, ob, mw = sc.ray_cast(dg, base, Vector((0, 0, 1)), distance=12.0)
+        if hit and loc.z < o.location.z + 1.5:
+            z = max(base.z + 2.5, loc.z - 0.6)
+            if z < o.location.z - 0.05 or loc.z <= o.location.z:
+                o.location.z = z
+                n += 1
+    return n
+
+
 def ground_target(cx, cz):
     """the chunk's own ground, with a top-down UV over the 512 m square"""
     ob = bpy.data.objects.get('ground00')
@@ -119,6 +139,9 @@ def bake_ground(cx, cz, s_sky, s_night, size, s_lamps=0, kinds=('sky', 'lamps', 
             for o in sc.objects:
                 if o.type == 'LIGHT' and o.name.startswith('lamp'):
                     o.data.energy = LAMP_W
+            nlow = lower_covered_lamps(sc)
+            if nlow:
+                log(f'ground {cx}_{cz}: {nlow} lamps under a deck lowered')
             for m in bpy.data.materials:
                 b = m.node_tree.nodes.get('Principled BSDF') if m.node_tree else None
                 if b:
@@ -170,7 +193,7 @@ def bake_ground(cx, cz, s_sky, s_night, size, s_lamps=0, kinds=('sky', 'lamps', 
     img.filepath_raw = os.path.join(GOUT, f'gl_{cx}_{cz}.png')
     img.file_format = 'PNG'
     img.save()
-    open(os.path.join(GOUT, f'done_{cx}_{cz}.txt'), 'w').write(f'{time.time() - t0:.0f}s\n')
+    open(os.path.join(GOUT, f'done_{cx}_{cz}.txt'), 'w').write(f'v2 {time.time() - t0:.0f}s\n')
     return True
 
 
@@ -195,8 +218,11 @@ elif mode == 'bake':
     for i, (cx, cz) in enumerate(order):
         if i < first or i > last:
             continue
-        if os.path.exists(os.path.join(GOUT, f'done_{cx}_{cz}.txt')):
-            continue
+        fd = os.path.join(GOUT, f'done_{cx}_{cz}.txt')
+        if os.path.exists(fd):
+            t = open(fd).read()
+            if 'v2' in t or 'no ground' in t:
+                continue
         try:
             bake_ground(cx, cz, s_sky, s_night, size, s_lamps)
         except Exception as e:

@@ -150,7 +150,7 @@ export function patchGround(mat: THREE.MeshStandardMaterial, reflective: boolean
             reflectedLight.indirectDiffuse *= mix(0.22, 1.0, sky);
             reflectedLight.indirectSpecular *= mix(0.45, 1.0, sky);
             reflectedLight.directDiffuse *= mix(0.6, 1.0, sky);
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * gn * gn * 12.0 * uGLNight;
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * gn * gn * 14.0 * uGLNight;
           }
         }`,
       )
