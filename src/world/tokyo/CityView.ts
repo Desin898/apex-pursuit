@@ -15,6 +15,7 @@ import { tokyoB64 } from './venue';
 import { assetUrl } from '../../ui/art';
 import { groundUniforms, patchGround, unpatchGround } from '../../fx/Reflections';
 import { buildV2, loadFacadeTextures, v2Material, type V2Meta } from './cityV2';
+import { Traffic } from './Traffic';
 import { CityProps } from './CityProps';
 
 const CH = TOKYO_CHUNK;
@@ -202,6 +203,7 @@ export class CityView {
     world.extraCollide = (x, z, r, cb) => {
       this.collide(x, z, r, cb);
       this.props?.collide(x, z, r, cb);
+      this.traffic?.collide(x, z, r, cb);
     };
     // a chunk script (opened from a folder on disk) calls this
     (window as unknown as { __apexCity?: unknown }).__apexCity = (id: string, meta: Meta, geo: string, atlas: string, ao: string) => {
@@ -280,6 +282,12 @@ export class CityView {
 
   /** 10A: the street props (made once the page knows where the city files are) */
   props: CityProps | null = null;
+  /** 10D: the streets' traffic (free roam only) */
+  traffic: Traffic | null = null;
+  trafficOn(on: boolean, count: number): void {
+    if (on && !this.traffic) this.traffic = new Traffic(this.scene, this.world, this.base);
+    this.traffic?.setActive(on, count);
+  }
 
   // ── 10B: the baked ground light of the chunks round the player, in one texture every ground
   // material reads (roads, kerbs, pavements, paint): night light on the left, sky on the right ──

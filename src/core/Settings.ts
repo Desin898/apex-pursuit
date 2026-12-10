@@ -64,6 +64,8 @@ export interface Settings {
   lensDrops: 'auto' | 'off';
   /** 10C: film grain over the picture */
   filmGrain: 'off' | 'light' | 'strong';
+  /** 10D: traffic on Tokyo's streets in free roam */
+  traffic: 'off' | 'light' | 'normal' | 'heavy';
   /** 4C: tone mapper — Filmic (ACES) or Natural (AgX) */
   toneMap: 'filmic' | 'natural';
   /** 4C: slight colour fringing at the screen edges, like a real lens */
@@ -162,6 +164,7 @@ export const defaults: Settings = {
   cockpitDial: true,
   lensDrops: 'auto',
   filmGrain: 'light',
+  traffic: 'normal',
   toneMap: 'filmic',
   lensFx: true,
   ao: false,

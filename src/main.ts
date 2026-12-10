@@ -455,6 +455,7 @@ class Game {
     }
     this.post.lensCA = s.lensFx ? 1 : 0;
     this.post.grain = { off: 0, light: 0.06, strong: 0.12 }[s.filmGrain ?? 'light'];
+    this.applyTraffic();
     this.env.sky.lightning = s.lightning;
     this.env.sky.meteorsOn = s.meteors;
     this.haptics.enabled = s.vibration;
@@ -552,6 +553,16 @@ class Game {
       this.farShadow.bake(this.renderer, this.scene, this.visuals.sunDir, this.world.bounds.x, this.world.bounds.z, this.world.bounds.r + 60);
       this.bakedFor = key;
     }
+  }
+
+  /** 10D: the city's traffic, in free roam (Settings → City traffic; fewer cars on lower quality) */
+  private applyTraffic(roam = !!this.race?.freeRoam): void {
+    const city = this.visuals?.city;
+    if (!city) return;
+    const want = { off: 0, light: 18, normal: 34, heavy: 56 }[this.settings.traffic ?? 'normal'];
+    const cap = { low: 16, medium: 30, high: 48, ultra: 64 }[this.settings.quality];
+    const on = roam && want > 0 && this.online?.status !== 'online';
+    city.trafficOn(on, Math.min(want, cap));
   }
 
   /** The parts of the look that live outside Environment (grade, car lights, smoke, ground). */
@@ -1472,6 +1483,7 @@ class Game {
     r.freeRoam = this.mode === 'free' && this.world.venue.look === 'city';
     document.body.classList.toggle('roam', r.freeRoam);
     if (this.hud) this.hud.map.roam = r.freeRoam; // (the first race is made before the HUD)
+    this.applyTraffic(r.freeRoam);
     if (route) {
       r.setRoute(route);
       if (touge) r.enableTouge(false);
@@ -2125,6 +2137,15 @@ class Game {
         { label: 'Tone mapping', value: () => (s.toneMap === 'natural' ? 'Natural (AgX)' : 'Filmic (ACES)'), adjust: () => ((s.toneMap = s.toneMap === 'natural' ? 'filmic' : 'natural'), done()) },
         { label: 'Lens fringe and dirt', value: () => (s.lensFx ? 'On' : 'Off'), adjust: () => ((s.lensFx = !s.lensFx), done()) },
         {
+          label: 'City traffic (Tokyo free roam)',
+          value: () => ({ off: 'Off', light: 'Light', normal: 'Normal', heavy: 'Heavy' })[s.traffic ?? 'normal'],
+          adjust: (d) => {
+            const o: Settings['traffic'][] = ['off', 'light', 'normal', 'heavy'];
+            s.traffic = o[(o.indexOf(s.traffic ?? 'normal') + (d < 0 ? o.length - 1 : 1)) % o.length];
+            done();
+          },
+        },
+        {
           label: 'Film grain',
           value: () => ({ off: 'Off', light: 'Light', strong: 'Strong' })[s.filmGrain ?? 'light'],
           adjust: (d) => {
@@ -2498,6 +2519,12 @@ class Game {
     this.time += dt;
     vegUniforms.uTime.value = this.time;
     vegUniforms.uWind.value = 0.45 + 0.9 * (this.env.p.rain > 0 ? this.env.rainK : 0);
+    // 10D: the city's traffic (free roam)
+    const tr = this.visuals.city?.traffic;
+    if (tr) {
+      const ps = this.race.player.s;
+      tr.update(this.state === 'playing' ? dt : 0, { x: ps.x, z: ps.z, vx: ps.vx, vz: ps.vz, yaw: ps.yaw }, this.env.p.carLights);
+    }
     // 4D: crowd, flags, traffic and birds
     if (this.visuals.dressing) {
       const cars = this.carDots;
