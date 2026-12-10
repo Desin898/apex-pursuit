@@ -15,6 +15,7 @@ import { tokyoB64 } from './venue';
 import { assetUrl } from '../../ui/art';
 import { groundUniforms, patchGround, unpatchGround } from '../../fx/Reflections';
 import { buildV2, loadFacadeTextures, v2Material, type V2Meta } from './cityV2';
+import { CityProps } from './CityProps';
 
 const CH = TOKYO_CHUNK;
 const LOAD_R = 950;
@@ -195,8 +196,11 @@ export class CityView {
     this.treeGeo = mergeSimple(parts);
     scene.add(this.group);
     loadFacadeTextures();
-    // the city's buildings are walls for every car
-    world.extraCollide = (x, z, r, cb) => this.collide(x, z, r, cb);
+    // the city's buildings are walls for every car; 10A: and the solid street props
+    world.extraCollide = (x, z, r, cb) => {
+      this.collide(x, z, r, cb);
+      this.props?.collide(x, z, r, cb);
+    };
     // a chunk script (opened from a folder on disk) calls this
     (window as unknown as { __apexCity?: unknown }).__apexCity = (id: string, meta: Meta, geo: string, atlas: string, ao: string) => {
       const bytes = tokyoB64(geo);
@@ -271,10 +275,15 @@ export class CityView {
     }
   }
 
+  /** 10A: the street props (made once the page knows where the city files are) */
+  props: CityProps | null = null;
+
   /** per frame, with the camera (or player) position */
   update(x: number, z: number): void {
     this.lastX = x;
     this.lastZ = z;
+    if (!this.props) this.props = new CityProps(this.scene, this.u, this.base);
+    this.props.update(x, z, this.chunks.keys(), !this.backdrop);
     this.updateSignals();
     // build at most one waiting chunk per frame
     const r = this.queue.shift();

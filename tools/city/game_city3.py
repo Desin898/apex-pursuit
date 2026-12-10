@@ -62,6 +62,46 @@ def detail_light(P, K, L, bid):
     return Luv, pg
 
 
+def sign_uv(P, K, F, bid, binfo):
+    """10A: each sign face gets its own 0..1 coordinates and a panel from the sign atlas: the facade
+    coordinates are replaced by  x = 1000 (vertical sign) or 1100 (band) + u * 60,  y = panel * 64 + v * 60
+    (edges and tops of the boxes get x = 990: plain panel colour)"""
+    F = F.copy()
+    s = np.nonzero(K == K_SIGN)[0]
+    if not len(s): return F
+    Q = P[s]
+    n = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    up = np.array([0, 1.0, 0])
+    groups = {}
+    for j, i in enumerate(s):
+        if abs(n[j, 1]) > 0.7:
+            F[i] = [[990, 0]] * 3; continue
+        key = (int(bid[i]), int(round(np.arctan2(n[j, 0], n[j, 2]) * 8)), int(round(float(Q[j].mean(0) @ n[j]) * 4)))
+        groups.setdefault(key, []).append(j)
+    for key, js in groups.items():
+        js = np.array(js); nn = n[js[0]]
+        ax = np.cross(up, nn); ax /= max(np.linalg.norm(ax), 1e-9)
+        q = Q[js]; u = q @ ax; v = q[..., 1]
+        W = u.max() - u.min(); H = v.max() - v.min()
+        if W < 0.35 or H < 0.35:
+            for j in js: F[s[j]] = [[990, 0]] * 3
+            continue
+        vert = H > W * 1.6
+        panel = int(h32k(key[0], key[1], key[2], int(binfo[key[0], 6])) * 32)
+        un = (u - u.min()) / W; vn = (v - v.min()) / H
+        F[s[js], :, 0] = (1000 if vert else 1100) + un * 60
+        F[s[js], :, 1] = panel * 64 + vn * 60
+    return F
+
+
+def h32k(*a):
+    x = 2166136261
+    for v in a:
+        x ^= int(v) & 0xFFFFFFFF; x = (x * 16777619) & 0xFFFFFFFF
+    x ^= x >> 13; x = (x * 0x5bd1e995) & 0xFFFFFFFF; x ^= x >> 15
+    return x / 4294967296.0
+
+
 def build(cx, cz):
     key = f'{cx}_{cz}'
     fn = f'{WORK}/gameout5/city/c_{key}.bin'
@@ -96,6 +136,7 @@ def build(cx, cz):
         P = d['P'].reshape(-1, 3, 3); K = d['K']; F = d['F'].astype(np.float32).reshape(-1, 3, 2); L = d['L'].reshape(-1, 3, 3)
         bid = d['bid']; binfo = d['binfo']; npg = int(d['pages'][0])
         Luv, pg = detail_light(P, K, L, bid)
+        F = sign_uv(P, K, F, bid, d['binfo'])
         ok = pg >= 0
         # tiny bits (ledge ends, slab edges) are not worth their bytes
         area = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2

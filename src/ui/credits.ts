@@ -82,6 +82,16 @@ export const CREDITS: { what: string; line: string; url: string }[] = [
     url: 'https://polyhaven.com',
   },
   {
+    what: 'Tokyo street props',
+    line: 'Exterior Air Conditioner Unit, Metal Trash Can, Plastic Crate 01, 02 and 03, Utility Box 01 and 02, Trash Bag, Cardboard Box 01, Wooden Crate 01 and Concrete Road Barrier from Poly Haven (https://polyhaven.com), CC0 (public domain); reduced and re-baked for this game. Utility poles, vending machines, bicycles, lanterns, cones and road signs are made for this game.',
+    url: 'https://polyhaven.com/models',
+  },
+  {
+    what: 'Japanese lettering on Tokyo signs',
+    line: 'Noto Sans JP, Dela Gothic One, M PLUS Rounded 1c, Yuji Syuku and Reggae One, used to draw the shop signs; all under the SIL Open Font License 1.1 (https://openfontlicense.org), taken from the Fontsource packages (https://fontsource.org).',
+    url: 'https://openfontlicense.org',
+  },
+  {
     what: 'Hanagiri spruces and bare birches',
     line: 'This work is based on "Snow Pine Tree and Bush Pack LOWPOLY" (https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500) by EFX (https://sketchfab.com/evan4129) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
     url: 'https://sketchfab.com/3d-models/snow-pine-tree-and-bush-pack-lowpoly-7afc4ca23dd84adea90dc0ba8506c500',

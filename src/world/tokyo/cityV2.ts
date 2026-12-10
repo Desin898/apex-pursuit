@@ -28,10 +28,50 @@ function emptyArray(): THREE.DataArrayTexture {
 }
 
 let started = false;
+/** 10A: a strip of square images (one under the other) as a texture array; done(t) when loaded */
+export function arrayFromStrip(key: string, done: (t: THREE.DataArrayTexture) => void, srgbNote = false): void {
+  void srgbNote;
+  const img = new Image();
+  img.onload = () => {
+    const w = img.width;
+    const n = Math.round(img.height / w);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = w * n;
+    const x = c.getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(img, 0, 0);
+    const data = new Uint8Array(x.getImageData(0, 0, w, w * n).data.buffer);
+    const t = new THREE.DataArrayTexture(data, w, w, n);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 4;
+    t.flipY = false;
+    t.premultiplyAlpha = false;
+    t.needsUpdate = true;
+    done(t);
+  };
+  img.src = assetUrl(key);
+}
+/** 10A: the shop signs (Japanese words, made up) and the rooms seen through shop glass */
+export const tkShopU = { uSignTex: { value: null as THREE.Texture | null }, uRoomTex: { value: null as THREE.Texture | null } };
+function loadShopTextures(): void {
+  const l = new THREE.TextureLoader();
+  const s = l.load(assetUrl('tk-signs'));
+  s.colorSpace = THREE.NoColorSpace;
+  s.anisotropy = 4;
+  s.premultiplyAlpha = false;
+  tkShopU.uSignTex.value = s;
+  const r = l.load(assetUrl('tk-rooms'));
+  r.colorSpace = THREE.NoColorSpace;
+  tkShopU.uRoomTex.value = r;
+}
 /** load the 12 facade materials (one strip of 512 px squares each for colour and normals) */
 export function loadFacadeTextures(): void {
   if (started) return;
   started = true;
+  loadShopTextures();
   const one = (key: string, slot: 'uTkCol' | 'uTkNrm') => {
     const img = new Image();
     img.onload = () => {
@@ -174,7 +214,7 @@ export function v2Material(u: Record<string, { value: unknown }>, lmTex: THREE.T
   const uHasLM = { value: lmTex ? 1 : 0 };
   mat.customProgramCacheKey = () => 'tk-v2';
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, tkU);
+    Object.assign(sh.uniforms, u, tkU, tkShopU);
     sh.uniforms.uLM = uLM;
     sh.uniforms.uHasLM = uHasLM;
     sh.uniforms.uWet = groundUniforms.uWet;
@@ -208,6 +248,8 @@ vRel = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;`,
         `#include <common>
 uniform highp sampler2DArray uTkCol;
 uniform highp sampler2DArray uTkNrm;
+uniform sampler2D uSignTex;
+uniform sampler2D uRoomTex;
 uniform sampler2D uLM;
 uniform float uHasLM;
 uniform float uNight;
@@ -307,16 +349,42 @@ if (isWall || curtain) {
 }
 // ── street level: shop glass lit warm, awnings, neon signs ──
 if (isGlass) {
-  float h = tkH(vec3(floor(vF.x / 3.6), 3.0, tkSeed));
-  alb = vec3(0.04, 0.05, 0.06);
-  tkRough = 0.05;
-  tkMetal = 0.5;
+  // 10A: a room behind the glass (interior mapping): back wall from the room pictures, side walls,
+  // floor and a ceiling of lights, seen at the right angle as you pass; lit day and night
+  float bayW = 3.6;
+  float bi = floor(vF.x / bayW);
+  float lu = fract(vF.x / bayW) * bayW;
+  float lv = clamp(vF.y, 0.0, 2.8);
+  float h = tkH(vec3(bi, 3.0, tkSeed));
+  float rk = floor(tkH(vec3(tkSeed, 7.0, bi * 0.37 + 1.0)) * 8.0);
+  vec3 q0 = dFdx(vRel), q1 = dFdy(vRel);
+  vec2 st0 = dFdx(vF), st1 = dFdy(vF);
+  vec3 q1p = cross(q1, tkN), q0p = cross(tkN, q0);
+  vec3 Tn = normalize(q1p * st0.x + q0p * st1.x + 1e-6);
+  vec3 Bn = normalize(q1p * st0.y + q0p * st1.y + 1e-6);
+  vec3 V = -normalize(vRel);
+  vec3 vt = vec3(dot(V, Tn), dot(V, Bn), max(dot(V, tkN), 0.05));
+  float D = 3.2, RH = 2.8;
+  float tz = D / vt.z;
+  float tx = vt.x > 0.0 ? lu / vt.x : (lu - bayW) / min(vt.x, -1e-4);
+  float ty = vt.y > 0.0 ? lv / vt.y : (lv - RH) / min(vt.y, -1e-4);
+  float t = min(tz, min(tx, ty));
+  vec2 hp = vec2(lu - vt.x * t, lv - vt.y * t);
+  float depth = t * vt.z / D;
+  vec2 cell = vec2(mod(rk, 4.0), floor(rk / 4.0));
+  vec2 ruv = vec2((cell.x + clamp(hp.x / bayW, 0.01, 0.99)) / 4.0, 1.0 - (cell.y + clamp(1.0 - hp.y / RH, 0.01, 0.99)) / 2.0);
+  vec3 room = pow(texture(uRoomTex, ruv).rgb, vec3(2.2));
+  if (t == ty && vt.y > 0.0) room = pow(texture(uRoomTex, vec2((cell.x + 0.5) / 4.0, 1.0 - (cell.y + 0.97) / 2.0)).rgb, vec3(2.2)) * (0.55 + 0.3 * step(0.5, fract(depth * 6.0)));
+  else if (t == ty) room = vec3(1.1, 1.08, 1.0) * (0.6 + 0.6 * step(0.7, fract(hp.x * 0.9)) * step(0.5, fract(depth * 3.0)));
+  else if (t == tx) room *= 0.6;
+  room *= 1.0 - 0.35 * depth;
+  float mull = 1.0 - step(0.03, fract(vF.x / bayW)) * step(fract(vF.x / bayW), 0.97);
+  alb = mix(vec3(0.02, 0.025, 0.03), vec3(0.2, 0.2, 0.21), mull);
+  tkRough = mix(0.05, 0.5, mull);
+  tkMetal = mix(0.5, 0.6, mull);
   nm = vec3(0.0, 0.0, 1.0);
-  vec3 sc = h < 0.3 ? vec3(1.0, 0.93, 0.8) : h < 0.55 ? vec3(0.85, 0.95, 1.0) : vec3(1.0, 0.76, 0.5);
-  // shelves and people inside: a soft band pattern
-  // inside: brighter up by the ceiling lights, shelves and people a soft pattern lower down
-  float band = mix(0.55, 1.0, smoothstep(1.2, 2.6, vF.y)) * (0.85 + 0.15 * step(0.5, fract(vF.x * 0.6 + h * 3.0)));
-  tkEmit += sc * band * (0.04 + uWin * 0.32);
+  vec3 sc = h < 0.3 ? vec3(1.0, 0.95, 0.85) : h < 0.55 ? vec3(0.9, 0.97, 1.0) : vec3(1.0, 0.82, 0.6);
+  tkEmit += room * sc * (1.0 - mull) * (0.22 + uWin * 0.55);
 }
 if (isAwning) {
   float h = tkH(vec3(tkSeed, 4.0, 1.0));
@@ -327,18 +395,24 @@ if (isAwning) {
   nm = vec3(0.0, 0.0, 1.0);
 }
 if (isSign) {
-  float h = tkH(vec3(tkSeed, 9.0, floor(vF.x / 4.0)));
+  // 10A: sign panels from the sign atlas (vertical signs and bands with Japanese words; alpha: glow)
+  float h = tkH(vec3(tkSeed, 9.0, floor(vF.x)));
   vec3 nc = tkNeon(h);
-  // characters: blocks on a grid, brighter than the panel behind them
-  vec2 g = vF * vec2(2.6, 2.6);
-  float ch = step(0.42, tkH(vec3(floor(g), tkSeed))) * step(0.12, fract(g.x)) * step(fract(g.x), 0.88) * step(0.12, fract(g.y)) * step(fract(g.y), 0.88);
-  float cf = smoothstep(0.4, 0.1, max(fwidth(g.x), fwidth(g.y)));
-  vec3 panel = h < 0.5 ? vec3(0.78, 0.77, 0.74) : nc * 0.35;
-  alb = mix(panel, h < 0.5 ? nc * 0.6 : vec3(0.95), ch * cf);
-  tkRough = 0.35;
+  vec4 sp = vec4(nc * 0.4, 0.3);
+  if (vF.x > 999.0) {
+    bool vert = vF.x < 1090.0;
+    float un = clamp((vF.x - (vert ? 1000.0 : 1100.0)) / 60.0, 0.0, 1.0);
+    float k = floor(vF.y / 64.0);
+    float vn = clamp((vF.y - k * 64.0) / 60.0, 0.0, 1.0);
+    vec2 ip = vert ? vec2((mod(k, 16.0) + un) * 128.0, floor(k / 16.0) * 512.0 + (1.0 - vn) * 512.0)
+                   : vec2((mod(k, 4.0) + un) * 512.0, 1024.0 + mod(floor(k / 4.0), 10.0) * 96.0 + (1.0 - vn) * 96.0);
+    sp = texture(uSignTex, vec2(ip.x / 2048.0, 1.0 - ip.y / 2048.0));
+  }
+  alb = pow(sp.rgb, vec3(2.2));
+  tkRough = 0.3;
   nm = vec3(0.0, 0.0, 1.0);
-  float flick = 0.88 + 0.12 * step(0.5, fract(tkSeed * 0.37 + floor(uTime * 0.5) * 0.13));
-  tkEmit += (h < 0.5 ? mix(vec3(0.55, 0.53, 0.5), nc, ch * cf) : mix(nc * 0.45, nc * 0.4 + 0.5, ch * cf)) * uSigns * (0.08 + 0.85 * uNight) * flick;
+  float flick = 0.9 + 0.1 * step(0.5, fract(tkSeed * 0.37 + floor(uTime * 0.5) * 0.13));
+  tkEmit += alb * sp.a * uSigns * (0.12 + 1.5 * uNight) * flick;
 }
 if (isShutter) { tkMetal = 0.45; tkRough = 0.55; }
 if (isUnit) { tkMetal = 0.3; tkRough = 0.5; }

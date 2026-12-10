@@ -130,6 +130,21 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 10A: street props, Japanese signs and shop interiors (step 1 of the realism plan)
+
+This is step 1 of the plan that takes Tokyo towards the Forza / anime night look, one layer at a time: shapes, base colour, dirt, shading, lights, fog, rain, glow and grain. It is also the first step towards moving the game to **Godot 4**: every prop placement is also written to `props.json`, ready to load there.
+
+- **About 139,000 street props**, placed by rules from the building data: bicycles and vending machines at shopfronts, air-con units on walls, utility poles with transformers along the streets, power lines hanging between the poles, paper lanterns, crates, bins, cones, barriers and road signs. Each prop type is drawn as one instanced batch near the camera, and the solid ones (poles, vending machines, barriers, bins) can be hit.
+- **Real Japanese shop signs**: 72 sign designs lettered with five Japanese fonts (OFL), glowing at night with a slight flicker.
+- **Shop interiors behind the glass** (konbini shelves, izakaya, cafe, clothes, pharmacy, bar, laundry, office), drawn with interior mapping, so a flat window shows a room with depth.
+- Tools: `tools/city/street_tex.py` (signs and rooms), `street_props.py` (procedural Japanese props), `pack_props.py` (Poly Haven props reduced and baked in Blender), `place_props.py` (placement and wires).
+
+![Street at night](docs/10a/street.jpg)
+![Signs](docs/10a/signs.jpg)
+![Poles and wires](docs/10a/wires.jpg)
+
+Next steps in order: light from lamps, shops and vending machines baked onto the roads on your GPU; rain reflections, ripples and splashes; fog; glow and film grain; NPC traffic; online free roam; race types for each map; then the Godot 4 version.
+
 ## New in Phase 9: new Tokyo buildings lit by an overnight Blender bake, new cars, Forza-style garage
 
 - **New Tokyo buildings (9A, in the game since 9C).** Every PLATEAU building is rebuilt from its real
