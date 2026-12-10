@@ -454,6 +454,7 @@ class Game {
       this.renderer.toneMappingExposure = this.env.p.exposure * ek;
     }
     this.post.lensCA = s.lensFx ? 1 : 0;
+    this.post.grain = { off: 0, light: 0.06, strong: 0.12 }[s.filmGrain ?? 'light'];
     this.env.sky.lightning = s.lightning;
     this.env.sky.meteorsOn = s.meteors;
     this.haptics.enabled = s.vibration;
@@ -562,6 +563,12 @@ class Game {
     this.pview?.setNight(p.carLights, p.wet);
     const nightK = c.time === 'night' ? 1 : c.time === 'dynamic' ? this.env.dynT : 0;
     groundUniforms.uReflStrength.value = 1 + 0.25 * nightK;
+    // 10C: light in the haze (more in rain, fog and at night), lens streaks at night, a touch of halation
+    const wet = c.weather === 'rain' ? 1 : 0;
+    const hazy = c.weather === 'cloudy' || c.weather === 'snow' ? 0.5 : 0;
+    this.post.fogGlow = (0.04 + 0.14 * wet + 0.1 * hazy) * (0.35 + 0.65 * nightK);
+    this.post.streak = 0.22 * nightK * (1 + 0.5 * wet);
+    this.post.halation = 0.05 + 0.07 * nightK;
     const farDay = c.weather === 'rain' ? 0.35 : c.weather === 'cloudy' || c.weather === 'snow' ? 0.55 : 0.9;
     groundUniforms.uFarOn.value = farDay + (0.25 - farDay) * nightK;
     // smoke and spray take the scene's light: sky, sun, and street lamps at night
@@ -2117,6 +2124,15 @@ class Game {
         },
         { label: 'Tone mapping', value: () => (s.toneMap === 'natural' ? 'Natural (AgX)' : 'Filmic (ACES)'), adjust: () => ((s.toneMap = s.toneMap === 'natural' ? 'filmic' : 'natural'), done()) },
         { label: 'Lens fringe and dirt', value: () => (s.lensFx ? 'On' : 'Off'), adjust: () => ((s.lensFx = !s.lensFx), done()) },
+        {
+          label: 'Film grain',
+          value: () => ({ off: 'Off', light: 'Light', strong: 'Strong' })[s.filmGrain ?? 'light'],
+          adjust: (d) => {
+            const o: Settings['filmGrain'][] = ['off', 'light', 'strong'];
+            s.filmGrain = o[(o.indexOf(s.filmGrain ?? 'light') + (d < 0 ? o.length - 1 : 1)) % o.length];
+            done();
+          },
+        },
         {
           label: 'Lightning (rain)',
           value: () => ({ on: 'On', soft: 'Soft (gentler flashes)', off: 'Off' })[s.lightning],

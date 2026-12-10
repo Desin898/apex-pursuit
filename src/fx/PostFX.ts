@@ -15,6 +15,20 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { LENS } from '../config';
 
+// 10C: height fog. The haze lies thickest at street level and thins higher up, so tall buildings and
+// hill tops come out of it a little (still hazy far off). Every material that takes the scene's fog gets it.
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying float vFogDepth;\n\tvarying float vFogUp;\n#endif';
+THREE.ShaderChunk.fog_vertex =
+  '#ifdef USE_FOG\n\tvFogDepth = - mvPosition.z;\n' +
+  '\tvFogUp = ((mvPosition.xyz - viewMatrix[3].xyz) * mat3(viewMatrix)).y - cameraPosition.y;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying float vFogUp;');
+THREE.ShaderChunk.fog_fragment =
+  '#ifdef USE_FOG\n\t#ifdef FOG_EXP2\n' +
+  '\t\tfloat fogH = mix(1.0, 0.55, smoothstep(5.0, 120.0, vFogUp));\n' +
+  '\t\tfloat fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth * fogH );\n' +
+  '\t#else\n\t\tfloat fogFactor = smoothstep( fogNear, fogFar, vFogDepth );\n\t#endif\n' +
+  '\tgl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );\n#endif';
+
 const SpeedShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
@@ -37,13 +51,20 @@ const SpeedShader = {
     tBloom: { value: null as THREE.Texture | null },
     tDirt: { value: null as THREE.Texture | null },
     uDirt: { value: 0 },
+    // 10C: light in the fog (the widest bloom, spread over the haze), lens streaks, halation, grain
+    tBloomWide: { value: null as THREE.Texture | null },
+    tBloomMid: { value: null as THREE.Texture | null },
+    uFogGlow: { value: 0 },
+    uStreak: { value: 0 },
+    uHalation: { value: 0 },
+    uGrain: { value: 0.06 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse, tBloom, tDirt;
-    uniform float uLensCA, uDirt;
+    uniform sampler2D tDiffuse, tBloom, tDirt, tBloomWide, tBloomMid;
+    uniform float uLensCA, uDirt, uFogGlow, uStreak, uHalation, uGrain;
     uniform float uTime, uSpeed, uBoost, uImpact, uAspect, uBlur, uSat, uDrops, uDropRun, uDropLayers, uDropDensity, uFlick;
     uniform vec3 uShadowTint, uHighTint;
     varying vec2 vUv;
@@ -166,6 +187,19 @@ const SpeedShader = {
         vec3 bl = texture2D(tBloom, vUv).rgb;
         col += bl * texture2D(tDirt, vUv).rgb * uDirt;
       }
+      // 10C: the fog lit by the city: the widest blur of the bright lights hangs in the haze round them
+      if (uFogGlow > 0.001) col += texture2D(tBloomWide, vUv).rgb * uFogGlow;
+      // 10C: a lens streak through the brightest lights (lamps, headlights, neon), faint and cool
+      if (uStreak > 0.001) {
+        vec3 st = vec3(0.0);
+        for (int i = -7; i <= 7; i++) {
+          float fi = float(i);
+          st += texture2D(tBloomMid, vUv + vec2(fi * 0.016, 0.0)).rgb * exp(-abs(fi) * 0.32);
+        }
+        col += st * vec3(0.55, 0.72, 1.0) * (uStreak / 6.0);
+      }
+      // 10C: halation: film glows warm red round its brightest highlights
+      if (uHalation > 0.001) col += texture2D(tBloom, vUv).rgb * vec3(1.0, 0.3, 0.1) * uHalation;
       // Speed lines: thin radial streaks flickering at the screen edges
       float ang = atan(c.y, c.x);
       float seg = floor(ang * 46.0);
@@ -194,8 +228,16 @@ const SpeedShader = {
       float vig = smoothstep(1.05, 0.25, r * (1.0 + 0.25 * uSpeed + 0.2 * uBoost));
       col *= mix(0.42, 1.0, vig);
       col += vec3(1.0, 0.85, 0.7) * uImpact * 0.12;
-      // Film grain (in linear, scaled by luminance so blacks stay clean)
-      col += (hash(vUv * vec2(1920.0, 1080.0) + uTime * 60.0) - 0.5) * 0.035 * (0.3 + l);
+      // 10C: film grain: fine, at film's 24 frames a second, strongest in the mid-tones
+      if (uGrain > 0.0) {
+        float gt = floor(uTime * 24.0);
+        vec2 gp = vUv * vec2(uAspect, 1.0) * 760.0;
+        float gn = hash(floor(gp) + gt * 13.17) + hash(floor(gp * 0.5) + gt * 7.71) - 1.0;
+        float tm = l / (l + 0.18);
+        float amp = uGrain * (0.3 + 0.7 * (1.0 - abs(tm * 2.0 - 1.0)));
+        col *= 1.0 + gn * amp;
+        col += gn * uGrain * 0.006; // a little in the blacks too, as on film
+      }
       gl_FragColor = vec4(max(col, 0.0), 1.0);
     }`,
 };
@@ -614,6 +656,14 @@ export class PostFX {
   private dirtTex: THREE.CanvasTexture | null = null;
   /** Settings → Ambient occlusion (only used on Ultra) */
   aoOn = false;
+  /** 10C: light hanging in the fog round bright lights (0 = clear air) */
+  fogGlow = 0;
+  /** 10C: lens streaks through bright lights */
+  streak = 0;
+  /** 10C: warm film halation round highlights */
+  halation = 0;
+  /** 10C: Settings → Film grain: 0 off, 0.06 light, 0.12 strong */
+  grain = 0.06;
   private grade = { shadow: new THREE.Vector3(0.86, 1.0, 1.1), high: new THREE.Vector3(1.1, 1.0, 0.88), sat: 1.12 };
   private dropAmount = 0;
 
@@ -689,6 +739,9 @@ export class PostFX {
     this.dirtTex ??= lensDirtTexture();
     this.speed.uniforms.tDirt.value = this.dirtTex;
     this.speed.uniforms.tBloom.value = this.bloom ? (this.bloom as unknown as { renderTargetsHorizontal: THREE.WebGLRenderTarget[] }).renderTargetsHorizontal[0].texture : null;
+    const bl = this.bloom as unknown as { renderTargetsVertical: THREE.WebGLRenderTarget[] } | null;
+    this.speed.uniforms.tBloomWide.value = bl ? bl.renderTargetsVertical[4].texture : null;
+    this.speed.uniforms.tBloomMid.value = bl ? bl.renderTargetsVertical[1].texture : null;
     this.speed.uniforms.uAspect.value = width / height;
     composer.addPass(this.speed);
     composer.addPass(new OutputPass());
@@ -727,6 +780,10 @@ export class PostFX {
       u.uDropRun.value = this.dropRun;
       u.uDropLayers.value = this.quality === 'medium' ? 1 : 2;
       u.uFlick.value = this.flick;
+      u.uFogGlow.value = this.bloom ? this.fogGlow : 0;
+      u.uStreak.value = this.bloom && this.quality !== 'medium' ? this.streak : 0;
+      u.uHalation.value = this.bloom ? this.halation : 0;
+      u.uGrain.value = this.grain;
       if (this.bloom) this.bloom.strength = this.bloomBase + boost * 0.25;
       // real motion blur takes over from most of the stylised radial blur
       u.uBlur.value = QUALITY[this.quality].blur ? 1 : 0;

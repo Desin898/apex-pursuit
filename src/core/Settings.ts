@@ -62,6 +62,8 @@ export interface Settings {
   cockpitDial: boolean;
   /** raindrops on the camera in the outside views: Auto follows the rain (4B.2) */
   lensDrops: 'auto' | 'off';
+  /** 10C: film grain over the picture */
+  filmGrain: 'off' | 'light' | 'strong';
   /** 4C: tone mapper — Filmic (ACES) or Natural (AgX) */
   toneMap: 'filmic' | 'natural';
   /** 4C: slight colour fringing at the screen edges, like a real lens */
@@ -159,6 +161,7 @@ export const defaults: Settings = {
   camera: 0,
   cockpitDial: true,
   lensDrops: 'auto',
+  filmGrain: 'light',
   toneMap: 'filmic',
   lensFx: true,
   ao: false,
