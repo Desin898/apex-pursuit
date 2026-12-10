@@ -73,12 +73,12 @@ export const CREDITS: { what: string; line: string; url: string }[] = [
   },
   {
     what: 'Tokyo buildings',
-    line: 'Textured 3D buildings and bridges (2025 models of Shibuya, Shinjuku and Minato wards) from Project PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism (国土交通省), licensed under CC BY 4.0 (https://www.mlit.go.jp/plateau/). Converted, re-packed and lit for this game.',
+    line: 'Textured 3D buildings and bridges (2025 models of Shibuya, Shinjuku and Minato wards) from Project PLATEAU, Ministry of Land, Infrastructure, Transport and Tourism (国土交通省), licensed under CC BY 4.0 (https://www.mlit.go.jp/plateau/). Converted, re-packed and lit for this game; since 9C the buildings are rebuilt from those shapes (facades, shopfronts, balconies, signs, rooftop units) and lit by a Blender Cycles bake.',
     url: 'https://www.mlit.go.jp/plateau/',
   },
   {
     what: 'Hanagiri skies, asphalt, rock, snow, forest-floor and building detail',
-    line: 'Skies: Qwantani Dusk 2, Belfast Sunset, Kloppenheim 01, 02 and 07 (Pure Sky). Materials: Asphalt 02, Rock Face 03, Snow 02, Forest Ground 04, Grey Roof Tiles 02, Weathered Planks, Concrete Wall 003. All from Poly Haven (https://polyhaven.com), CC0 (public domain): thank you to Poly Haven and its artists.',
+    line: 'Skies: Qwantani Dusk 2, Belfast Sunset, Kloppenheim 01, 02 and 07 (Pure Sky). Materials: Asphalt 02, Rock Face 03, Snow 02, Forest Ground 04, Grey Roof Tiles 02, Weathered Planks, Concrete Wall 003; for the Tokyo buildings: Long White Tiles, Beige Wall 001, Concrete Wall 008, Concrete Panels, Grey Plaster 02, Brown Brick 02, Box Profile Metal Sheet, Concrete Floor 02, Metal Plate, Painted Metal Shutter and Concrete Tile Facade. All from Poly Haven (https://polyhaven.com), CC0 (public domain): thank you to Poly Haven and its artists.',
     url: 'https://polyhaven.com',
   },
   {

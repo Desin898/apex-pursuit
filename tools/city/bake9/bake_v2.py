@@ -54,6 +54,9 @@ def clear():
 
 def gpu_setup(scene):
     scene.render.engine = 'CYCLES'
+    if os.environ.get('APEX_CPU') == '1':
+        scene.cycles.device = 'CPU'
+        return 'CPU'
     prefs = bpy.context.preferences.addons['cycles'].preferences
     dev = 'CPU'
     for kind in ('OPTIX', 'CUDA', 'HIP', 'ONEAPI', 'METAL'):

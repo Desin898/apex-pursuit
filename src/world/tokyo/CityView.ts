@@ -14,12 +14,15 @@ import { TOKYO_CHUNK, TOKYO_CHUNKS } from './data';
 import { tokyoB64 } from './venue';
 import { assetUrl } from '../../ui/art';
 import { groundUniforms, patchGround, unpatchGround } from '../../fx/Reflections';
+import { buildV2, loadFacadeTextures, v2Material, type V2Meta } from './cityV2';
 
 const CH = TOKYO_CHUNK;
 const LOAD_R = 950;
 const DROP_R = 1350;
 const CELL = 16;
 const NC = CH / CELL;
+/** 9C: how near a chunk must be for its balconies, ledges and rooftop units to be drawn */
+const DETAIL_R = 320;
 
 interface Walls {
   segs: Float32Array; // x1 z1 x2 z2 (world)
@@ -33,14 +36,38 @@ interface Chunk {
   group: THREE.Group;
   walls: Walls | null;
   disposables: { dispose(): void }[];
+  /** 9C: the small details (balconies, ledges, rooftop units), drawn only near the camera */
+  detail?: THREE.Mesh | null;
 }
-type Meta = { cx: number; cz: number; parts: [string, string, number][]; atlas?: string; gz?: number };
+type Meta = { cx: number; cz: number; parts: [string, string, number][]; atlas?: string; gz?: number; v2?: V2Meta | null };
 /** a chunk ready to build: geometry bytes, and the atlas and shadow images as URLs ('' = none) */
 type Raw = { id: string; meta: Meta; geo: Uint8Array; atlas: string; ao: string; urls: string[] };
 
 async function inflate(b: Uint8Array): Promise<Uint8Array> {
   const s = new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+/** 9C: a chunk file packed byte for byte in a PNG's RGB pixels ('APX1', length, bytes) */
+async function fetchPng(url: string): Promise<ArrayBuffer> {
+  const r = await fetch(url);
+  if (!r.ok) throw r.status;
+  const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const x = c.getContext('2d', { willReadFrequently: true })!;
+  x.drawImage(bmp, 0, 0);
+  const n = bmp.width * bmp.height;
+  const px = x.getImageData(0, 0, bmp.width, bmp.height).data;
+  bmp.close();
+  const out = new Uint8Array(n * 3);
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    out[i * 3] = px[j];
+    out[i * 3 + 1] = px[j + 1];
+    out[i * 3 + 2] = px[j + 2];
+  }
+  if (out[0] !== 65 || out[1] !== 80 || out[2] !== 88 || out[3] !== 49) throw new Error('not a city chunk');
+  const len = out[4] | (out[5] << 8) | (out[6] << 16) | (out[7] << 24);
+  return out.buffer.slice(8, 8 + len);
 }
 
 const DT: Record<string, { new (b: ArrayBuffer): ArrayLike<number> & { byteLength: number }; BYTES_PER_ELEMENT: number }> = {
@@ -167,6 +194,7 @@ export class CityView {
     for (const [x, y, z, r, c] of lobes) parts.push(paint(new THREE.IcosahedronGeometry(r, 1).scale(1, 1.1, 1).translate(x, y, z), new THREE.Color(c)));
     this.treeGeo = mergeSimple(parts);
     scene.add(this.group);
+    loadFacadeTextures();
     // the city's buildings are walls for every car
     world.extraCollide = (x, z, r, cb) => this.collide(x, z, r, cb);
     // a chunk script (opened from a folder on disk) calls this
@@ -251,11 +279,16 @@ export class CityView {
     // build at most one waiting chunk per frame
     const r = this.queue.shift();
     if (r) this.build(r);
-    // drop far chunks
+    // drop far chunks; 9C: the small details only near the camera
     for (const [k, c] of this.chunks) {
       const dx = (c.cx + 0.5) * CH - x;
       const dz = (c.cz + 0.5) * CH - z;
       if (dx * dx + dz * dz > DROP_R * DROP_R) this.drop(k);
+      else if (c.detail) {
+        const ex = Math.max(Math.abs(dx) - CH / 2, 0);
+        const ez = Math.max(Math.abs(dz) - CH / 2, 0);
+        c.detail.visible = !this.backdrop && ex * ex + ez * ez < DETAIL_R * DETAIL_R;
+      }
     }
     // ask for the nearest missing chunk (two at a time)
     if (this.loading.size >= 2) return;
@@ -299,8 +332,9 @@ export class CityView {
     this.loading.add(k);
     // 7C: on the web, one binary per chunk (no base64): [len][meta json][len][geometry gz][len][atlas webp][len][shadows jpg]
     if (location.protocol !== 'file:' && !this.noBin) {
-      fetch(`${this.base}c_${k}.bin`)
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+      // 9C: the chunk packed in a PNG (hosts that serve only images and scripts), else the plain binary
+      fetchPng(`${this.base}c_${k}.png`)
+        .catch(() => fetch(`${this.base}c_${k}.bin`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))))
         .then((buf) => {
           const dv = new DataView(buf);
           const parts: Uint8Array[] = [];
@@ -443,6 +477,25 @@ export class CityView {
       m.receiveShadow = true;
       grp.add(m);
       disp.push(g, t, mat);
+    }
+    // 9C: city v2 buildings, lit by the overnight bake (the chunk's 'atlas' is its light map)
+    let detail: THREE.Mesh | null = null;
+    if (raw.meta.v2 && parts.vI) {
+      let lmTex: THREE.Texture | null = null;
+      if (raw.atlas) {
+        lmTex = this.loader.load(raw.atlas);
+        lmTex.colorSpace = THREE.NoColorSpace;
+        lmTex.anisotropy = 2;
+        disp.push(lmTex);
+      }
+      const mat = v2Material(this.u, lmTex);
+      const v = buildV2(parts, raw.meta.v2, ox, oz, mat);
+      grp.add(v.body);
+      if (v.detail) {
+        detail = v.detail;
+        grp.add(detail);
+      }
+      disp.push(mat, v);
     }
     // plain buildings
     if (parts.oP) {
@@ -603,7 +656,7 @@ export class CityView {
     }
     this.markParts(grp);
     this.group.add(grp);
-    this.chunks.set(raw.id, { key: raw.id, cx, cz, group: grp, walls, disposables: disp });
+    this.chunks.set(raw.id, { key: raw.id, cx, cz, group: grp, walls, disposables: disp, detail });
   }
 
   /** circle (x, z, r) against the loaded buildings' walls */

@@ -130,6 +130,30 @@ last touched. Menus work with D-pad or stick, ✕ to select, ○ to go back.
 - A native PS4/PS5 release is a different project (a Unity or Unreal port). This build is for a
   DualShock 4 on PC, Mac, Steam Deck or any browser with the Gamepad API.
 
+## New in Phase 9: new Tokyo buildings lit by an overnight Blender bake, new cars, Forza-style garage
+
+- **New Tokyo buildings (9A, in the game since 9C).** Every PLATEAU building is rebuilt from its real
+  shape: textured walls from 12 Poly Haven materials (tile, plaster, concrete, brick, metal, glass curtain
+  walls), a tint per building, windows by floor and bay, shopfronts with glass or shutters, awnings,
+  vertical and band signs, balconies, ledges, parapets and rooftop units. No two streets look alike any more.
+- **Baked light.** `tools/city/bake9/` (the ApexCityBake kit) runs Blender Cycles on your own GPU, one chunk
+  per Blender run: the sky light (soft shadows in street canyons, under balconies, at the foot of walls) and
+  the street lamps' light at night, for all 178 chunks (359 light map pages). `tools/city/game_city3.py`
+  packs the buildings and their light into the game's chunks (deltas, byte planes, gzip: about a third of the
+  raw size) with 512 px light maps.
+- **At night** windows light up by the building's use (homes warm and sparse, offices cool and busy, the odd
+  TV), shops glow along the street, neon signs flicker, and the lamps' light lies on the walls. In the rain the
+  walls go dark and shiny. Balconies, ledges and rooftop units are drawn within about 320 m of the camera.
+- **New cars and garage (9B).** 12 cars from Sketchfab (credited in the game; their models stay out of
+  this repository), credits (CR) earned in races and spent in the Autoshow, and a Forza-style garage: tiles
+  for paint, livery, rims, calipers and underglow, and upgrades (engine, forced induction, intake, exhaust,
+  transmission, tyres, brakes, suspension, weight, aero) that change how the car drives and its PI and class.
+
+![Dusk](docs/9c/dusk-street.jpg)
+![Night, shops](docs/9c/night-shops.jpg)
+![Night in the rain](docs/9c/night-rain.jpg)
+![From above](docs/9c/dusk-above.jpg)
+
 ## New in Phase 7D: Tokyo free roam and the city map
 
 - **Free roam** (home menu, on Tokyo): the whole map is yours, no circuit to keep to. R sets the car back on its
