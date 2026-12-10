@@ -102,11 +102,38 @@ def h32k(*a):
     return x / 4294967296.0
 
 
+GLDIR = os.environ.get('APEX_GL', '')
+GLS = int(os.environ.get('APEX_GLS', '512'))
+
+
+def ground_light(key):
+    """10B: the overnight bake's ground light for the chunk's 'shadows' slot: a WebP, night light | sky"""
+    fn = os.path.join(GLDIR, f'gl_{key}.png') if GLDIR else ''
+    if not fn or not os.path.exists(fn): return None
+    a = np.asarray(Image.open(fn).convert('RGBA')).astype(np.float32)
+    # the bake is noisy (few samples): no fireflies, then soften the light (not the sky edges much)
+    out = np.empty_like(a)
+    for c in range(4):
+        m = ndimage.median_filter(a[..., c], 3)
+        out[..., c] = ndimage.gaussian_filter(m, 1.6 if c < 3 else 0.6)
+    o8 = np.clip(out + 0.5, 0, 255).astype(np.uint8)
+    night = Image.fromarray(o8[..., :3], 'RGB')
+    sky = Image.fromarray(o8[..., 3], 'L').convert('RGB')
+    if night.width != GLS:
+        night = night.resize((GLS, GLS), Image.LANCZOS); sky = sky.resize((GLS, GLS), Image.LANCZOS)
+    # side by side, no alpha (a browser's canvas would spoil colours under a low alpha)
+    im = Image.new('RGB', (GLS * 2, GLS)); im.paste(night, (0, 0)); im.paste(sky, (GLS, 0))
+    bio = io.BytesIO(); im.save(bio, 'WEBP', quality=int(os.environ.get('APEX_GLQ', '82')), method=5)
+    return bio.getvalue()
+
+
 def build(cx, cz):
     key = f'{cx}_{cz}'
     fn = f'{WORK}/gameout5/city/c_{key}.bin'
     if not os.path.exists(fn): return None
     meta, A, ao = read_chunk(fn)
+    gl = ground_light(key)
+    if gl is not None: ao = gl
     ox, oz = cx * CH, cz * CH
     out = {}
     for name, dt, n in meta['parts']:
@@ -199,6 +226,7 @@ def build(cx, cz):
         a = np.ascontiguousarray(a); blobs.append(a.tobytes()); parts.append([name, str(a.dtype), int(a.size)])
     m2 = {k: v for k, v in meta.items() if k not in ('parts', 'atlas')}
     m2.update(parts=parts, gz=1, atlas='webp', v2=v2meta)
+    if gl is not None: m2['gl'] = 1
     geo = gzip.compress(b''.join(blobs), 9)
     mj = json.dumps(m2, separators=(',', ':')).encode()
     with open(f'{OUT}/c_{key}.bin', 'wb') as f:

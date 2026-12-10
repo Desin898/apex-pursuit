@@ -166,10 +166,10 @@ export class Rain {
           vT = fract(t);
           float a = hash(cyc * 1.7 + position.y * 91.0) * 6.2831;
           float rr = sqrt(hash(cyc * 3.1 + position.x * 57.0)) * uRadius;
-          vec3 p = vec3(uCam.x + cos(a) * rr, uGround + 0.03, uCam.z + sin(a) * rr);
+          vec3 p = vec3(uCam.x + cos(a) * rr, uGround + 0.09, uCam.z + sin(a) * rr);
           vCol = lightAt(p + vec3(0.0, 0.4, 0.0));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = (0.04 + 0.1 * vT) * uScale / max(0.5, -mv.z);
+          gl_PointSize = (0.14 + 0.12 * vT) * uScale / max(0.5, -mv.z);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
@@ -177,11 +177,22 @@ export class Rain {
         varying vec3 vCol;
         varying float vT;
         void main() {
+          // 10B: a splash: a ring spreading on the water and a crown of droplets thrown up that fall back
           vec2 q = gl_PointCoord - 0.5;
-          q.y *= 2.4; // seen at a grazing angle the ring is flat
-          float r = length(q) * 2.0;
-          float ring = smoothstep(0.25, 0.0, abs(r - mix(0.2, 0.95, vT)));
-          float a = ring * (1.0 - vT) * uOpacity;
+          q.y = -q.y;
+          vec2 rq = vec2(q.x, (q.y + 0.3) * 3.2); // seen at a grazing angle the ring is flat
+          float r = length(rq) * 2.0;
+          float ring = smoothstep(0.16, 0.0, abs(r - mix(0.12, 0.9, vT))) * (1.0 - vT);
+          float crown = 0.0;
+          for (int i = 0; i < 7; i++) {
+            float fi = float(i);
+            float ang = (fi + 0.5) / 7.0 * 3.14159;
+            float sp = 0.7 + 0.5 * fract(sin(fi * 12.9) * 437.5);
+            vec2 c = vec2(cos(ang) * 0.34 * vT * sp, -0.3 + (1.7 * vT - 2.3 * vT * vT) * 0.6 * sp);
+            crown += smoothstep(0.05, 0.0, length(q - c));
+          }
+          crown *= 1.0 - smoothstep(0.35, 0.75, vT);
+          float a = (ring * 0.7 + crown) * uOpacity;
           if (a < 0.003) discard;
           gl_FragColor = vec4(vCol * a, 1.0);
         }`,
@@ -206,7 +217,7 @@ export class Rain {
     const ns = Math.min(this.maxSplash, Math.round(splashes * intensity));
     this.splashes.visible = ns > 0;
     this.splashes.geometry.setDrawRange(0, ns);
-    this.splashMat.uniforms.uOpacity.value = night ? 0.3 : 0.18;
+    this.splashMat.uniforms.uOpacity.value = night ? 0.42 : 0.24;
   }
 
   /**

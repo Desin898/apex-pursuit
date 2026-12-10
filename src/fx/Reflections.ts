@@ -29,6 +29,12 @@ export const groundUniforms = {
   uNearRadius: { value: 42 },
   /** 5A: height of the mirror plane (the road under the player; 0 on the flat venue) */
   uReflY: { value: 0 },
+  /** 10B: the baked ground light round the player (Tokyo): night light (left half) and sky (right
+   * half) of a window of chunks; uGLA = (world x, world z of the window's corner, 1 / its size, on) */
+  tGLA: { value: null as THREE.Texture | null },
+  uGLA: { value: new THREE.Vector4(0, 0, 1, 0) },
+  /** 10B: how much of the night's baked light shows (0 by day) */
+  uGLNight: { value: 0 },
 };
 
 const patched = new Set<THREE.MeshStandardMaterial>();
@@ -59,6 +65,43 @@ export function patchGround(mat: THREE.MeshStandardMaterial, reflective: boolean
         uniform sampler2D tFarShadow;
         uniform mat4 uFarMatrix;
         uniform vec2 uNearCenter;
+        uniform sampler2D tGLA;
+        uniform vec4 uGLA;
+        uniform float uGLNight;
+        // 10B: how open to the sky a spot is (1 = open; under a bridge or an awning less): the baked sky
+        float glCover() {
+          if (uGLA.w < 0.5) return 1.0;
+          vec2 guv = (vGroundWorld.xz - uGLA.xy) * uGLA.z;
+          if (guv.x <= 0.0 || guv.x >= 1.0 || guv.y <= 0.0 || guv.y >= 1.0) return 1.0;
+          float gs = texture2D(tGLA, vec2(0.5 + guv.x * 0.5, guv.y)).g;
+          return smoothstep(0.25, 0.7, gs * gs * 1.5);
+        }
+        // 10B: rain rings. Every cell has a drop landing at a random spot and moment; its ring spreads
+        // and fades. Returns the slope of the water (xz) and how bright the rings are (z).
+        vec3 gRip;
+        vec3 rainRings(vec2 p, float t) {
+          vec2 grad = vec2(0.0);
+          float hi = 0.0;
+          for (int L = 0; L < 2; L++) {
+            float cs = L == 0 ? 0.55 : 0.37;
+            vec2 q = p / cs + float(L) * 17.3;
+            vec2 c = floor(q);
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+              vec2 g = c + vec2(float(x), float(y));
+              float h1 = fract(sin(dot(g, vec2(12.9898, 78.233))) * 43758.5453);
+              float h2 = fract(sin(dot(g, vec2(39.346, 11.135))) * 43758.5453);
+              float ph = fract(t * (1.1 + 0.5 * h1) + h2);
+              vec2 d = q - (g + vec2(h1, h2));
+              float r = length(d);
+              float w = r - ph * 0.95;
+              float fade = (1.0 - ph) * (1.0 - ph);
+              float env = exp(-w * w * 70.0) * fade;
+              grad += (r > 0.0001 ? d / r : vec2(0.0)) * sin(w * 38.0) * env;
+              hi += exp(-w * w * 400.0) * fade;
+            }
+          }
+          return vec3(grad, hi);
+        }
         // 4C: large-scale variation in world space, so tiled textures never look repeated
         float gvn(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -76,6 +119,39 @@ export function patchGround(mat: THREE.MeshStandardMaterial, reflective: boolean
         {
           float mv = gvn(vGroundWorld.xz * 0.011) * 0.6 + gvn(vGroundWorld.xz * 0.043) * 0.4;
           diffuseColor.rgb *= 0.84 + 0.32 * mv;
+        }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        gRip = vec3(0.0);
+        #if GROUND_REFL == 1
+        if (uRain > 0.01 && uWet > 0.05) {
+          float near = 1.0 - smoothstep(30.0, 60.0, length(vGroundWorld - cameraPosition)); // too fine to see further off
+          float k = uRain * uWet * near * glCover();
+          if (k > 0.01) {
+            gRip = rainRings(vGroundWorld.xz, uTime) * k;
+            normal = normalize(normal + (viewMatrix * vec4(gRip.x, 0.0, gRip.y, 0.0)).xyz * 0.55);
+          }
+        }
+        #endif`,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+        if (uGLA.w > 0.5) {
+          // 10B: the overnight bake's light on the ground: the sky darkens the narrow streets and
+          // under bridges; at night the lamps, shops, signs and vending machines light it
+          vec2 guv = (vGroundWorld.xz - uGLA.xy) * uGLA.z;
+          if (guv.x > 0.0 && guv.x < 1.0 && guv.y > 0.0 && guv.y < 1.0) {
+            vec3 gn = texture2D(tGLA, vec2(guv.x * 0.5, guv.y)).rgb;
+            float gs = texture2D(tGLA, vec2(0.5 + guv.x * 0.5, guv.y)).g;
+            float sky = clamp(gs * gs * 1.5, 0.0, 1.0);
+            reflectedLight.indirectDiffuse *= mix(0.22, 1.0, sky);
+            reflectedLight.indirectSpecular *= mix(0.45, 1.0, sky);
+            reflectedLight.directDiffuse *= mix(0.6, 1.0, sky);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * gn * gn * 12.0 * uGLNight;
+          }
         }`,
       )
       .replace(
@@ -113,9 +189,10 @@ export function patchGround(mat: THREE.MeshStandardMaterial, reflective: boolean
           vec4 rp = uReflMatrix * vec4(vGroundWorld.x, uReflY, vGroundWorld.z, 1.0);
           vec2 ruv = rp.xy / rp.w;
           // rain rings on the water film
+          // 10B: the rain rings bend the reflection; a little film shimmer further off
           vec2 q = vGroundWorld.xz * 2.3;
           float rip = sin(q.x * 3.7 + uTime * 6.1) * sin(q.y * 3.1 - uTime * 5.3) + sin((q.x + q.y) * 2.3 + uTime * 4.0) * 0.5;
-          ruv += vec2(rip, rip * 0.6) * 0.0018 * uRain;
+          ruv += vec2(rip, rip * 0.6) * 0.0009 * uRain + gRip.xy * 0.018;
           float rough = clamp(roughnessFactor, 0.0, 1.0);
           // smear vertically with roughness: wet asphalt pulls reflections into streaks
           float stretch = 0.002 + 0.07 * rough * rough;
@@ -130,7 +207,11 @@ export function patchGround(mat: THREE.MeshStandardMaterial, reflective: boolean
           float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
           float fres = 0.06 + 0.94 * pow(1.0 - ndv, 5.0);
           float gloss = 1.0 - smoothstep(0.12, 0.62, rough);
-          outgoingLight = outgoingLight * (1.0 - 0.35 * uWet * gloss * fres) + refl * uWet * uReflStrength * mix(0.32, 1.0, fres) * gloss;
+          // 10B: drier under bridges and awnings; the rain rings catch the light
+          float cov = mix(0.3, 1.0, glCover());
+          refl *= 1.0 + gRip.z * 3.0;
+          outgoingLight = outgoingLight * (1.0 - 0.35 * uWet * cov * gloss * fres) + refl * uWet * cov * uReflStrength * mix(0.32, 1.0, fres) * gloss;
+          outgoingLight += vec3(0.55, 0.6, 0.65) * gRip.z * 0.06;
         }
         #endif
         #endif

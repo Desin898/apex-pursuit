@@ -40,7 +40,7 @@ interface Chunk {
   /** 9C: the small details (balconies, ledges, rooftop units), drawn only near the camera */
   detail?: THREE.Mesh | null;
 }
-type Meta = { cx: number; cz: number; parts: [string, string, number][]; atlas?: string; gz?: number; v2?: V2Meta | null };
+type Meta = { cx: number; cz: number; parts: [string, string, number][]; atlas?: string; gz?: number; v2?: V2Meta | null; gl?: number };
 /** a chunk ready to build: geometry bytes, and the atlas and shadow images as URLs ('' = none) */
 type Raw = { id: string; meta: Meta; geo: Uint8Array; atlas: string; ao: string; urls: string[] };
 
@@ -100,9 +100,11 @@ export class CityView {
   private sigGeo: THREE.BufferGeometry;
   private sigLampGeo: THREE.BufferGeometry;
   private sigLampMat: THREE.MeshBasicMaterial;
+  /** 10B: some chunk has the baked ground light (the old lamp pools are then not drawn) */
+  private hasGL = false;
   private signals: { id: string; lamps: THREE.InstancedMesh; axis: number[] }[] = [];
   /** 7E: lamp glow (halo sprites and light cones) */
-  readonly glowU = { uGlow: { value: 0 }, uCone: { value: 0 } };
+  readonly glowU = { uGlow: { value: 0 }, uCone: { value: 0 }, uConeT: { value: 0 } };
   private haloMat = haloMaterial(this.glowU);
   private coneMat = coneMaterial(this.glowU);
   private coneGeo = new THREE.CylinderGeometry(0.18, 3.4, 7.0, 20, 1, true).translate(0, 3.6, 1.75);
@@ -235,12 +237,13 @@ export class CityView {
     // 7E: the glow round each lamp and the cone of light under it: you see light in the air
     // when the air is wet or hazy, and only once the lamps are on
     this.glowU.uGlow.value = night * (0.45 + 0.8 * haze);
-    this.glowU.uCone.value = night * (0.05 + 0.3 * haze);
+    this.glowU.uCone.value = night * (0.04 + 0.26 * haze);
     this.u.uNight.value = night;
+    groundUniforms.uGLNight.value = night;
     this.u.uWin.value = 0.08 + night * 0.62 + Math.max(0, windows - 3.6) * 0.15;
     this.u.uSigns.value = signs;
     this.lampHeadMat.emissiveIntensity = lamps > 3.1 ? lamps * 0.9 : 0.2;
-    const pk = Math.max(pools, night * 0.8);
+    const pk = this.hasGL ? 0 : Math.max(pools, night * 0.8);
     this.poolMat.color.setRGB(0.9 * pk, 0.72 * pk, 0.5 * pk);
     this.poolMat.visible = pk > 0.02;
   }
@@ -278,10 +281,80 @@ export class CityView {
   /** 10A: the street props (made once the page knows where the city files are) */
   props: CityProps | null = null;
 
+  // ── 10B: the baked ground light of the chunks round the player, in one texture every ground
+  // material reads (roads, kerbs, pavements, paint): night light on the left, sky on the right ──
+  private glImgs = new Map<string, HTMLImageElement>();
+  private glCanvas: HTMLCanvasElement | null = null;
+  private glTex: THREE.CanvasTexture | null = null;
+  private glC = '';
+  private glDirty = false;
+  private glAt = 0;
+
+  /** a new chunk's ground light picture (night | sky, side by side) */
+  private glArrive(k: string, url: string): void {
+    const img = new Image();
+    img.onload = () => {
+      if (!this.chunks.has(k)) return;
+      this.glImgs.set(k, img);
+      if (!this.hasGL) {
+        this.hasGL = true;
+        this.poolMat.visible = false; // the bake has the lamps' light on the street
+      }
+      this.glDirty = true;
+    };
+    img.src = url;
+  }
+
+  private glUpdate(x: number, z: number): void {
+    const W = 5;
+    const P = 256;
+    const cx = Math.floor(x / CH) - 2;
+    const cz = Math.floor(z / CH) - 2;
+    const key = `${cx}_${cz}`;
+    if (key !== this.glC) {
+      this.glC = key;
+      this.glDirty = true;
+    }
+    const now = performance.now();
+    if (!this.glDirty || !this.hasGL || now - this.glAt < 400) return;
+    this.glDirty = false;
+    this.glAt = now;
+    if (!this.glCanvas) {
+      this.glCanvas = document.createElement('canvas');
+      this.glCanvas.width = 2 * W * P;
+      this.glCanvas.height = W * P;
+      this.glTex = new THREE.CanvasTexture(this.glCanvas);
+      this.glTex.colorSpace = THREE.NoColorSpace;
+      this.glTex.generateMipmaps = false;
+      this.glTex.minFilter = THREE.LinearFilter;
+      this.glTex.magFilter = THREE.LinearFilter;
+    }
+    const g = this.glCanvas.getContext('2d')!;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W * P, W * P);
+    g.fillStyle = 'rgb(208,208,208)'; // open sky where there is no bake
+    g.fillRect(W * P, 0, W * P, W * P);
+    for (const [k, img] of this.glImgs) {
+      const [a, b] = k.split('_').map(Number);
+      const i = a - cx;
+      const j = b - cz;
+      if (i < 0 || j < 0 || i >= W || j >= W) continue;
+      const y = (W - 1 - j) * P;
+      const h = img.naturalWidth / 2;
+      g.drawImage(img, 0, 0, h, img.naturalHeight, i * P, y, P, P);
+      g.drawImage(img, h, 0, h, img.naturalHeight, W * P + i * P, y, P, P);
+    }
+    this.glTex!.needsUpdate = true;
+    groundUniforms.tGLA.value = this.glTex;
+    groundUniforms.uGLA.value.set(cx * CH, cz * CH, 1 / (W * CH), 1);
+  }
+
   /** per frame, with the camera (or player) position */
   update(x: number, z: number): void {
     this.lastX = x;
     this.lastZ = z;
+    this.glowU.uConeT.value = (performance.now() / 1000) % 600;
+    this.glUpdate(x, z);
     if (!this.props) this.props = new CityProps(this.scene, this.u, this.base);
     this.props.update(x, z, this.chunks.keys(), !this.backdrop);
     this.updateSignals();
@@ -384,6 +457,7 @@ export class CityView {
   private drop(k: string): void {
     const c = this.chunks.get(k);
     if (!c) return;
+    if (this.glImgs.delete(k)) this.glDirty = true;
     this.group.remove(c.group);
     for (const d of c.disposables) d.dispose();
     this.chunks.delete(k);
@@ -452,11 +526,14 @@ export class CityView {
       g.computeVertexNormals();
       // a material per chunk (its own baked shadows), with the city ground shader and the wet road
       const mat = this.groundMat.clone();
-      if (aoTex) {
+      // 10B: the overnight bake's ground light (night light and sky) takes the old shadows' place
+      const gl = !!raw.meta.gl && !!aoTex;
+      if (aoTex && !gl) {
         mat.aoMap = aoTex;
         mat.aoMapIntensity = 1;
       }
-      cityGround(mat);
+      if (gl) this.glArrive(`${cx}_${cz}`, raw.ao);
+      cityGround(mat, this.u);
       patchGround(mat, true, 'city');
       disp.push(mat, { dispose: () => unpatchGround(mat) });
       const m = new THREE.Mesh(g, mat);
@@ -950,9 +1027,10 @@ float mkN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
  * pavements of small pavers; grass with some life in it; and in the rain, a dark wet film with
  * puddles in the dips (smooth enough for the wet-road mirror to show the lights in them).
  */
-function cityGround(mat: THREE.MeshStandardMaterial): void {
+function cityGround(mat: THREE.MeshStandardMaterial, u: CityView['u']): void {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWet = groundUniforms.uWet;
+    sh.uniforms.uNight = u.uNight;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float cityK;\nvarying float vCK;\nvarying vec3 vCW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCK = cityK;\nvCW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -977,7 +1055,8 @@ float cgCrack(vec2 p) {
   }
   return 1.0 - smoothstep(0.0, 0.045, d2 - d1);
 }
-float cgPuddle(vec2 p) { return smoothstep(0.6, 0.74, cgN(p * 0.085) * 0.7 + cgN(p * 0.31) * 0.3); }`,
+float cgPuddle(vec2 p) { return smoothstep(0.6, 0.74, cgN(p * 0.085) * 0.7 + cgN(p * 0.31) * 0.3); }
+uniform float uNight;`,
       )
       .replace(
         '#include <map_fragment>',
@@ -1073,21 +1152,32 @@ function coneMaterial(u: CityView['glowU']): THREE.ShaderMaterial {
       varying float vH;
       varying vec3 vN;
       varying vec3 vV;
+      varying vec3 vW;
       void main() {
         vH = clamp(position.y / 7.0, 0.0, 1.0);
         vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
         vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
         vV = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: `
       uniform float uCone;
+      uniform float uConeT;
       varying float vH;
       varying vec3 vN;
       varying vec3 vV;
+      varying vec3 vW;
+      float ch(float n) { return fract(sin(n) * 43758.5453); }
       void main() {
-        float edge = 1.0 - abs(dot(normalize(vN), normalize(vV))); // brighter where you look through more of it
-        float a = uCone * pow(vH, 1.6) * (0.35 + 0.65 * edge);
+        // 10B: a shaft of light is thickest through its middle and fades out at its outline
+        // (the old one was brightest at the outline: it read as a solid triangle)
+        float facing = abs(dot(normalize(vN), normalize(vV)));
+        float body = smoothstep(0.05, 0.75, facing);
+        // the rain falling through it: thin streaks that slide down
+        float col = floor(vW.x * 9.0 + vW.z * 7.0);
+        float st = smoothstep(0.82, 1.0, fract(ch(col) * 13.0 + (vW.y + uConeT * 9.5) * (0.35 + 0.2 * ch(col + 3.0))));
+        float a = uCone * pow(vH, 1.8) * body * (0.55 + 0.9 * st);
         gl_FragColor = vec4(vec3(1.0, 0.84, 0.6) * a, 1.0);
       }`,
   });

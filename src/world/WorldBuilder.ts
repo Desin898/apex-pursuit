@@ -2,6 +2,7 @@
 // WorldBuilder — turns WorldData into meshes: sky, lighting, circuit, skid pad, ramps,
 // barriers, buildings, billboards, trees and the distant mountain ring.
 // ─────────────────────────────────────────────────────────────────────────────
+import { groundUniforms } from '../fx/Reflections';
 import * as THREE from 'three';
 import { CityView } from './tokyo/CityView';
 import { assetUrl } from '../ui/art';
@@ -154,6 +155,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wo
   // 7B: the city draws its own ground, streets, buildings and trees (tokyo/CityView)
   const city = world.venue.look === 'city';
   const cityView = city ? new CityView(scene, world) : null;
+  groundUniforms.uGLA.value.w = 0; // 10B: the baked ground light is Tokyo's (it turns on as chunks come)
   const gy = (x: number, z: number) => (world.field ? world.field.at(x, z) : 0);
   mats.paved = [];
   mats.buildings = [];
