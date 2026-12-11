@@ -3,7 +3,7 @@
  "name": "DB12",
  "maker": "Aston Martin",
  "year": 2024,
- "sound": "x1",
+ "sound": "v8-cross-tt",
  "price": 245000,
  "set": {
   "torque": 674.2,
@@ -57,7 +57,10 @@
  },
  "tune": {
   "gripAsphalt": 0.994,
-  "yawInertia": 1.162
+  "yawInertia": 1.162,
+  "powerSlide": 1.08,
+  "driftSustain": 1.1,
+  "brakeDecel": 0.96
  },
  "editions": [
   {

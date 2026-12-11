@@ -40,6 +40,9 @@ interface PackEntry extends ImportedCarInfo {
     exhaust?: [number, number, number][];
     eye?: [number, number, number];
     cams?: { hood?: [number, number]; bumper?: [number, number] };
+    flame?: [number, number, number];
+    /** 11: tail lamps for models without a lamp material: [x, y, z, width, height] (they face back) */
+    tailLamps?: [number, number, number, number, number][];
   };
 }
 
@@ -326,6 +329,12 @@ function kitBuilder(lm: LoadedModel, extra: Record<string, THREE.Material> = {})
       body.push(o);
       if (n !== 'body') detail1.push(o);
     }
+    // 11: lamp panels for models whose tail lamps have no material of their own
+    for (const [x, y, z, w, h] of lm.entry.meta.tailLamps ?? []) {
+      const lamp = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateY(Math.PI), mats.tail);
+      lamp.position.set(x, y, z + lm.dz);
+      body.push(lamp);
+    }
     const st = lm.entry.meta.steer;
     const steerObj = place(node('steer'));
     let steer: CarKit['steer'] = null;
@@ -383,6 +392,7 @@ function kitBuilder(lm: LoadedModel, extra: Record<string, THREE.Material> = {})
       exhaust: (lm.entry.meta.exhaust ?? []).map(v3),
       eye: lm.entry.meta.eye ? v3(lm.entry.meta.eye) : null,
       shadow: lm.shadow,
+      flame: lm.entry.meta.flame ? new THREE.Color(...lm.entry.meta.flame) : null,
     };
   };
 }

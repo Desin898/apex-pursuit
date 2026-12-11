@@ -3,7 +3,7 @@
  "name": "Aventador",
  "maker": "Lamborghini",
  "year": 2012,
- "sound": "x1",
+ "sound": "v12-na",
  "price": 400000,
  "set": {
   "torque": 579.2,
@@ -57,7 +57,11 @@
  },
  "tune": {
   "gripAsphalt": 1.038,
-  "yawInertia": 1.086
+  "yawInertia": 1.086,
+  "powerSlide": 0.8,
+  "driftSustain": 0.75,
+  "tractionBoost": 1.1,
+  "brakeDecel": 1.02
  },
  "editions": [
   {

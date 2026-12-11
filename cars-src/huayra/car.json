@@ -3,7 +3,7 @@
  "name": "Huayra R",
  "maker": "Pagani",
  "year": 2021,
- "sound": "x1",
+ "sound": "v12-na",
  "price": 3100000,
  "set": {
   "torque": 664.3,
@@ -57,7 +57,10 @@
  },
  "tune": {
   "gripAsphalt": 1.12,
-  "yawInertia": 0.724
+  "yawInertia": 0.724,
+  "powerSlide": 0.95,
+  "driftSustain": 0.9,
+  "brakeDecel": 1.1
  },
  "editions": [
   {

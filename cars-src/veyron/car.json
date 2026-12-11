@@ -3,7 +3,7 @@
  "name": "Veyron Legend",
  "maker": "Bugatti",
  "year": 2014,
- "sound": "x1",
+ "sound": "w16-qt",
  "price": 2100000,
  "set": {
   "torque": 1318.7,
@@ -57,7 +57,11 @@
  },
  "tune": {
   "gripAsphalt": 1.026,
-  "yawInertia": 1.372
+  "yawInertia": 1.372,
+  "powerSlide": 0.7,
+  "driftSustain": 0.7,
+  "tractionBoost": 1.16,
+  "brakeDecel": 1.0
  },
  "editions": [
   {

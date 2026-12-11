@@ -5,6 +5,7 @@
 // Browsers only allow audio after a user gesture, so start() must be called from a click/key.
 // ─────────────────────────────────────────────────────────────────────────────
 import { VEHICLE as V, PLAYER_ENGINE } from '../config';
+import { voiceOf, type EngineVoice } from './engineVoices';
 import { clamp01, smoothstep } from '../core/math';
 import { VehicleState } from '../vehicle/VehiclePhysics';
 
@@ -34,7 +35,14 @@ export class AudioEngine {
   private gS!: GainNode;
   private howl!: BiquadFilterNode; // the induction howl of a high-revving engine (off for the X1)
   private voice = 'x1';
-  private flat6Wave: PeriodicWave | null = null;
+  /** 11: the car's engine (null = the house car's own sound) */
+  private spec: EngineVoice | null = null;
+  private waves = new Map<string, PeriodicWave>();
+  private whistle!: OscillatorNode; // turbo spool whistle
+  private whistleGain!: GainNode;
+  private whine!: OscillatorNode; // hybrid motors
+  private whineGain!: GainNode;
+  private boost = 0;
   private popT = 0; // overrun crackle left (s)
   private popNext = 0;
   private engGain!: GainNode;
@@ -182,6 +190,19 @@ export class AudioEngine {
     this.howl.gain.value = 0;
     mix.connect(shaper).connect(this.engFilter).connect(this.howl).connect(this.engGain).connect(this.engineBus);
     for (const o of [this.oscA, this.oscB, this.oscSub, this.lump]) o.start();
+    // 11: turbo whistle and electric whine (silent unless the car has them)
+    this.whistle = ctx.createOscillator();
+    this.whistle.type = 'sine';
+    this.whistleGain = ctx.createGain();
+    this.whistleGain.gain.value = 0;
+    this.whistle.connect(this.whistleGain).connect(this.engineBus);
+    this.whine = ctx.createOscillator();
+    this.whine.type = 'triangle';
+    this.whineGain = ctx.createGain();
+    this.whineGain.gain.value = 0;
+    this.whine.connect(this.whineGain).connect(this.engineBus);
+    this.whistle.start();
+    this.whine.start();
     this.applyVoice();
     // intake / exhaust roar: band-passed noise that opens up with throttle
     this.roarFilter = ctx.createBiquadFilter();
@@ -619,31 +640,33 @@ export class AudioEngine {
    * opens up past 6,000 rpm, no turbo whoosh, and crackle on the overrun.
    */
   setVoice(v: string): void {
-    this.voice = v === 'flat6-na' ? v : 'x1';
+    this.spec = voiceOf(v);
+    this.voice = this.spec ? v : 'x1';
     this.applyVoice();
   }
   private applyVoice(): void {
     const ctx = this.ctx;
     if (!ctx || !this.oscA) return;
-    if (this.voice === 'flat6-na') {
-      if (!this.flat6Wave) {
-        // harmonic n of the wave = engine order 1.5 n
-        const amp = [0, 0.32, 1.0, 0.42, 0.72, 0.22, 0.55, 0.14, 0.36, 0.09, 0.26, 0.06, 0.2, 0.05, 0.12, 0.04, 0.1];
-        const re = new Float32Array(amp.length);
-        const im = new Float32Array(amp.length);
-        amp.forEach((a, n) => {
+    const sp = this.spec;
+    if (sp) {
+      let wave = this.waves.get(this.voice);
+      if (!wave) {
+        const re = new Float32Array(sp.amps.length);
+        const im = new Float32Array(sp.amps.length);
+        sp.amps.forEach((a, n) => {
           const ph = n * 0.9; // a little phase spread: rasp rather than a pure buzz
           re[n] = a * Math.cos(ph);
           im[n] = a * Math.sin(ph);
         });
-        this.flat6Wave = ctx.createPeriodicWave(re, im);
+        wave = ctx.createPeriodicWave(re, im);
+        this.waves.set(this.voice, wave);
       }
-      this.oscA.setPeriodicWave(this.flat6Wave);
+      this.oscA.setPeriodicWave(wave);
       this.oscB.type = 'sawtooth';
       this.oscSub.type = 'sine';
-      this.gA.gain.value = 0.62;
-      this.gB.gain.value = 0.12;
-      this.gS.gain.value = 0.22;
+      this.gA.gain.value = sp.gains[0];
+      this.gB.gain.value = sp.gains[1];
+      this.gS.gain.value = sp.gains[2];
     } else {
       this.oscA.type = 'sawtooth';
       this.oscB.type = 'sawtooth';
@@ -663,23 +686,34 @@ export class AudioEngine {
     const k = 0.035; // smoothing time constant
     const rpmN = clamp01((s.rpm - PLAYER_ENGINE.idleRpm) / (PLAYER_ENGINE.redlineRpm - PLAYER_ENGINE.idleRpm));
     const f = (s.rpm / 60) * 3;
-    const flat6 = this.voice === 'flat6-na';
+    const sp = this.spec;
     const load = s.throttle * (s.shiftTimer > 0 ? 0.25 : 1);
     // Cabin mix (4A): inside the cockpit the exhaust is muffled (lower cut-off) but the cabin
     // booms (a little more engine body) and the intake behind your head is louder.
     const cab = this.cabin;
-    if (flat6) {
-      this.oscA.frequency.setTargetAtTime(f * 0.5, t, k);
-      this.oscB.frequency.setTargetAtTime(f * 1.004, t, k);
-      this.oscSub.frequency.setTargetAtTime(f * 0.5, t, k);
-      this.lump.frequency.setTargetAtTime(f * 0.5, t, k);
-      this.lumpDepth.gain.setTargetAtTime(0.12 * (1 - rpmN), t, 0.1);
-      const high = smoothstep(0.55, 0.95, rpmN); // past ~6,000 rpm the intake opens up
-      this.engFilter.frequency.setTargetAtTime((420 + rpmN * 4600 + load * 2600 + high * 2400) * (1 - 0.38 * cab), t, k);
-      this.howl.frequency.setTargetAtTime(1500 + rpmN * 2600, t, k);
-      this.howl.gain.setTargetAtTime((2 + 9 * high) * (0.35 + 0.65 * load) * (1 + 0.3 * cab), t, 0.06);
-      this.engGain.gain.setTargetAtTime((0.1 + 0.15 * load + 0.12 * rpmN) * (1 + 0.25 * cab), t, k);
+    if (sp) {
+      const fr = s.rpm / 60; // revolutions per second; engine order k sounds at k × fr
+      this.oscA.frequency.setTargetAtTime(fr * sp.fund, t, k);
+      this.oscB.frequency.setTargetAtTime(fr * sp.orderB, t, k);
+      this.oscSub.frequency.setTargetAtTime(fr * sp.orderSub, t, k);
+      this.lump.frequency.setTargetAtTime(fr * Math.max(0.5, sp.orderSub), t, k);
+      this.lumpDepth.gain.setTargetAtTime(sp.lump * (1 - rpmN), t, 0.1);
+      const high = smoothstep(sp.howl[3], Math.min(1, sp.howl[3] + 0.4), rpmN);
+      const [f0, fr1, fl, fh] = sp.filter;
+      this.engFilter.frequency.setTargetAtTime((f0 + rpmN * fr1 + load * fl + high * fh) * (1 - 0.38 * cab), t, k);
+      this.howl.frequency.setTargetAtTime(sp.howl[1] + rpmN * sp.howl[2], t, k);
+      this.howl.gain.setTargetAtTime(sp.howl[0] * (2 + 9 * high) * (0.35 + 0.65 * load) * (1 + 0.3 * cab), t, 0.06);
+      this.engGain.gain.setTargetAtTime(sp.level * (0.1 + 0.15 * load + 0.12 * rpmN) * (1 + 0.25 * cab), t, k);
+      // turbo: boost builds with throttle and revs (a little lag), a whistle rising with it
+      const want = sp.turbo > 0 ? s.throttle * smoothstep(0.18, 0.65, rpmN) : 0;
+      this.boost += (want - this.boost) * (want > this.boost ? 0.035 : 0.12);
+      this.whistle.frequency.setTargetAtTime(2300 + 6200 * this.boost, t, 0.05);
+      this.whistleGain.gain.setTargetAtTime(0.016 * sp.turbo * this.boost * (0.4 + 0.6 * load) * (1 - 0.4 * cab), t, 0.06);
+      // hybrid motors: a whine with road speed, loudest pulling away and coasting
+      this.whine.frequency.setTargetAtTime(240 + s.speed * 52, t, 0.05);
+      this.whineGain.gain.setTargetAtTime(0.011 * sp.electric * smoothstep(0.5, 12, s.speed) * (0.35 + 0.65 * Math.max(s.throttle * (1 - rpmN), 1 - s.throttle)), t, 0.08);
     } else {
+      const f = (s.rpm / 60) * 3;
       this.oscA.frequency.setTargetAtTime(f, t, k);
       this.oscB.frequency.setTargetAtTime(f * 2.012, t, k);
       this.oscSub.frequency.setTargetAtTime(f * 0.5, t, k);
@@ -687,6 +721,8 @@ export class AudioEngine {
       this.lumpDepth.gain.setTargetAtTime(0.26 * (1 - rpmN), t, 0.1);
       this.engFilter.frequency.setTargetAtTime((260 + rpmN * 2600 + load * 2200) * (1 - 0.42 * cab), t, k);
       this.engGain.gain.setTargetAtTime((0.11 + 0.17 * load + 0.07 * rpmN) * (1 + 0.25 * cab), t, k);
+      this.whistleGain.gain.setTargetAtTime(0, t, 0.1);
+      this.whineGain.gain.setTargetAtTime(0, t, 0.1);
     }
     this.roarFilter.frequency.setTargetAtTime((350 + rpmN * 1900) * (1 - 0.2 * cab), t, k);
     this.roarGain.gain.setTargetAtTime((load * (0.03 + 0.11 * rpmN) + (s.nitroActive ? 0.05 : 0)) * (1 + 0.6 * cab), t, k);
@@ -708,21 +744,22 @@ export class AudioEngine {
     if (this.hissGain) this.hissGain.gain.setTargetAtTime(this.wet * 0.09 * smoothstep(3, 60, s.speed) * (s.airborne ? 0 : 1), t, 0.08);
     this.hornGain.gain.setTargetAtTime(horn ? 0.07 : 0, t, 0.012);
 
-    // turbo blow-off when you snap off the throttle at high revs (the X1); a naturally aspirated
-    // flat six crackles on the overrun instead
-    if (this.prevThrottle > 0.75 && s.throttle < 0.2 && s.rpm > 4800) {
-      if (flat6) this.popT = 0.5 + rpmN * 0.6;
-      else this.blowOff();
+    // turbo blow-off when you snap off the throttle at high revs (the X1 and turbo cars); engines
+    // that crackle pop on the overrun
+    if (this.prevThrottle > 0.75 && s.throttle < 0.2 && rpmN > 0.45) {
+      if (!sp || sp.turbo > 0) this.blowOff(sp ? Math.min(1.4, sp.turbo) * (0.4 + this.boost) : 1);
+      if (sp && sp.crackle > 0) this.popT = (0.5 + rpmN * 0.6) * sp.crackle;
+      this.boost = 0;
     }
     this.prevThrottle = s.throttle;
-    if (flat6 && this.popT > 0) {
+    if (sp && sp.crackle > 0 && this.popT > 0) {
       const dt = 1 / 60;
       this.popT -= dt;
       this.popNext -= dt;
       if (s.throttle > 0.3) this.popT = 0;
       else if (this.popNext <= 0) {
         this.popNext = 0.04 + Math.random() * 0.11;
-        this.pop(0.5 + Math.random() * 0.5);
+        this.pop((0.5 + Math.random() * 0.5) * (0.5 + 0.5 * sp.crackle));
       }
     }
   }
@@ -767,11 +804,11 @@ export class AudioEngine {
     this.burst(900 + Math.random() * 700, 160, 0.8, 0.07 * a, 0.05 + Math.random() * 0.04, 'lowpass');
   }
 
-  blowOff(): void {
-    this.burst(3200, 900, 2.5, 0.11, 0.32);
+  blowOff(k = 1): void {
+    this.burst(3200, 900, 2.5, 0.11 * k, 0.32);
   }
   shift(up: boolean): void {
-    if (this.voice === 'flat6-na' && !up) {
+    if (this.spec && this.spec.crackle > 0.4 && !up) {
       // a downshift blip: a crack from the exhaust as the revs flare
       this.pop(1);
       this.popT = Math.max(this.popT, 0.18);

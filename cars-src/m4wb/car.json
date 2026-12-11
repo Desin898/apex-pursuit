@@ -3,7 +3,7 @@
  "name": "M4 Widebody",
  "maker": "BMW",
  "year": 2021,
- "sound": "x1",
+ "sound": "i6-tt",
  "price": 110000,
  "set": {
   "torque": 634.9,
@@ -57,7 +57,10 @@
  },
  "tune": {
   "gripAsphalt": 0.972,
-  "yawInertia": 1.172
+  "yawInertia": 1.172,
+  "powerSlide": 1.15,
+  "driftSustain": 1.25,
+  "brakeDecel": 0.97
  },
  "editions": [
   {

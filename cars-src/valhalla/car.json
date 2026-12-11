@@ -3,7 +3,7 @@
  "name": "Valhalla",
  "maker": "Aston Martin",
  "year": 2026,
- "sound": "x1",
+ "sound": "v8-flat-tt-hybrid",
  "price": 900000,
  "set": {
   "torque": 974.9,
@@ -57,7 +57,11 @@
  },
  "tune": {
   "gripAsphalt": 1.024,
-  "yawInertia": 1.141
+  "yawInertia": 1.141,
+  "powerSlide": 0.82,
+  "driftSustain": 0.85,
+  "tractionBoost": 1.08,
+  "brakeDecel": 1.08
  },
  "editions": [
   {

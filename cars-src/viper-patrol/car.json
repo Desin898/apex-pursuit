@@ -1,9 +1,10 @@
 {
-  "id": "viper-patrol",
-  "name": "SRT Viper GTS Patrol",
-  "maker": "Dodge",
-  "year": 2013,
-  "role": "police",
-  "credit": "\"2013 Dodge SRT Viper GTS - Patrol\" by Ddiaz Design (sketchfab.com/ddiaz-design), CC BY-NC-SA 4.0",
-  "editions": []
+ "id": "viper-patrol",
+ "name": "SRT Viper GTS Patrol",
+ "maker": "Dodge",
+ "year": 2013,
+ "role": "police",
+ "credit": "\"2013 Dodge SRT Viper GTS - Patrol\" by Ddiaz Design (sketchfab.com/ddiaz-design), CC BY-NC-SA 4.0",
+ "editions": [],
+ "sound": "v10-na"
 }

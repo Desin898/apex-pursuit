@@ -3,7 +3,7 @@
  "name": "Tourbillon",
  "maker": "Bugatti",
  "year": 2026,
- "sound": "x1",
+ "sound": "v16-na-hybrid",
  "price": 3600000,
  "set": {
   "torque": 1387.1,
@@ -57,7 +57,11 @@
  },
  "tune": {
   "gripAsphalt": 1.038,
-  "yawInertia": 1.376
+  "yawInertia": 1.376,
+  "powerSlide": 0.72,
+  "driftSustain": 0.75,
+  "tractionBoost": 1.14,
+  "brakeDecel": 1.06
  },
  "editions": [
   {

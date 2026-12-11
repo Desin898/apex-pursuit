@@ -3,7 +3,7 @@
  "name": "720S Spider",
  "maker": "McLaren",
  "year": 2019,
- "sound": "x1",
+ "sound": "v8-flat-tt",
  "price": 330000,
  "set": {
   "torque": 587.5,
@@ -57,7 +57,10 @@
  },
  "tune": {
   "gripAsphalt": 1.046,
-  "yawInertia": 1.012
+  "yawInertia": 1.012,
+  "powerSlide": 1.0,
+  "driftSustain": 0.95,
+  "brakeDecel": 1.04
  },
  "editions": [
   {

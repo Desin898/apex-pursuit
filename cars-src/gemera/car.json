@@ -3,7 +3,7 @@
  "name": "Gemera",
  "maker": "Koenigsegg",
  "year": 2024,
- "sound": "x1",
+ "sound": "i3-tt-hybrid",
  "price": 2000000,
  "set": {
   "torque": 1406.7,
@@ -57,7 +57,11 @@
  },
  "tune": {
   "gripAsphalt": 1.042,
-  "yawInertia": 1.276
+  "yawInertia": 1.276,
+  "powerSlide": 0.78,
+  "driftSustain": 0.8,
+  "tractionBoost": 1.12,
+  "brakeDecel": 0.98
  },
  "editions": [
   {

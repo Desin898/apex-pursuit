@@ -1,9 +1,10 @@
 {
-  "id": "charger-police",
-  "name": "Charger SRT Police",
-  "maker": "Dodge",
-  "year": 2015,
-  "role": "police",
-  "credit": "\"DODGE CHARGER SRT (POLICE)\" by temich (sketchfab.com/temich_), CC BY-NC 4.0",
-  "editions": []
+ "id": "charger-police",
+ "name": "Charger SRT Police",
+ "maker": "Dodge",
+ "year": 2015,
+ "role": "police",
+ "credit": "\"DODGE CHARGER SRT (POLICE)\" by temich (sketchfab.com/temich_), CC BY-NC 4.0",
+ "editions": [],
+ "sound": "v8-hemi"
 }

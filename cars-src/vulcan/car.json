@@ -3,7 +3,7 @@
  "name": "Vulcan",
  "maker": "Aston Martin",
  "year": 2016,
- "sound": "x1",
+ "sound": "v12-na",
  "price": 2300000,
  "set": {
   "torque": 744.2,
@@ -57,7 +57,10 @@
  },
  "tune": {
   "gripAsphalt": 1.085,
-  "yawInertia": 0.931
+  "yawInertia": 0.931,
+  "powerSlide": 0.92,
+  "driftSustain": 0.9,
+  "brakeDecel": 1.12
  },
  "editions": [
   {

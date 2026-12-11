@@ -817,6 +817,7 @@ export interface CarKit {
   exhaust: THREE.Vector3[];
   eye: THREE.Vector3 | null; // the driver's eyes, for the cockpit camera
   shadow: THREE.Texture | null; // a baked ground shadow, if the model has one
+  flame?: THREE.Color | null; // the nitrous flame's colour (each car its own; default ice blue)
 }
 export type CarKitBuilder = (m: KitMats) => CarKit;
 
@@ -969,12 +970,12 @@ export class PhantomX1 {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
-      uniforms: { uTime: { value: 0 }, uLevel: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uLevel: { value: 0 }, uCol: { value: kit?.flame ?? new THREE.Color(0.25, 0.55, 1.0) } },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; uniform float uTime; uniform float uLevel;
+        varying vec2 vUv; uniform float uTime; uniform float uLevel; uniform vec3 uCol;
         void main() {
           // Clamp before pow(): with multisampling the interpolated coordinate can land a hair
           // outside 0..1, and pow() of a negative number is NaN. One NaN pixel is enough for the
@@ -982,7 +983,7 @@ export class PhantomX1 {
           float base = clamp(vUv.y, 0.0, 1.0);             // 1 at the pipe, 0 at the tip
           float flick = 0.75 + 0.25 * sin(uTime * 70.0 + vUv.x * 18.0) * sin(uTime * 43.0);
           float a = pow(base, 1.6) * flick * uLevel;
-          vec3 col = mix(vec3(0.25, 0.55, 1.0), vec3(0.9, 0.97, 1.0), pow(base, 4.0));
+          vec3 col = mix(uCol, vec3(0.9, 0.97, 1.0), pow(base, 4.0));
           gl_FragColor = vec4(max(col * a * 3.2, 0.0), max(a, 0.0));
         }`,
     });
